@@ -19,7 +19,7 @@ import { restoreSession, useAccount } from "./admin";
 import { api, importProject, JavaStatus, pickFolder, Project } from "./api";
 import { ActivityBar, NavKey, StatusBar, TitleBar, Toasts } from "./components/Chrome";
 import CommandPalette, { Command } from "./components/CommandPalette";
-import { WorkshopIcon, CubeIcon, GearIcon, GridIcon, HammerIcon, PlayIcon, PlusIcon, RefreshIcon, RocketIcon, ShieldIcon, AlertIcon, PuzzleIcon, StopIcon } from "./icons";
+import { WorkshopIcon, BookIcon, CubeIcon, GearIcon, GridIcon, HammerIcon, PlayIcon, PlusIcon, RefreshIcon, RocketIcon, ShieldIcon, AlertIcon, PuzzleIcon, StopIcon } from "./icons";
 import { checkForUpdate, toast, useSettings, useUpdate } from "./state";
 import Admin from "./views/Admin";
 import NewProject from "./views/NewProject";
@@ -28,6 +28,8 @@ import Settings from "./views/Settings";
 import { MenuBar, type Menu } from "./components/MenuBar";
 import { undo, redo } from "./undo";
 import Workspace from "./views/Workspace";
+import Docs, { type DocTarget } from "./views/Docs";
+import { setEditMode, useDocs, loadDocs } from "./docs/store";
 import Workshop from "./views/Workshop";
 import { refreshWorkshop, useWorkshop } from "./workshop";
 import { settingsApi } from "./api";
@@ -78,6 +80,21 @@ function Studio() {
     setNavRaw(k);
   }, []);
   const ws = useWorkshop();
+  const docs = useDocs();
+  const [docTarget, setDocTarget] = useState<DocTarget | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ page?: string; section?: string }>).detail ?? {};
+      setDocTarget((p) => ({ page: d.page, section: d.section, n: (p?.n ?? 0) + 1 }));
+      setNav("docs");
+    };
+    window.addEventListener("anvil:docs-open", on);
+    return () => window.removeEventListener("anvil:docs-open", on);
+  }, [setNav]);
+  useEffect(() => {
+    if (ws.me?.admin) loadDocs(true);
+    else if (docs.editMode) setEditMode(false);
+  }, [ws.me?.admin]); // eslint-disable-line react-hooks/exhaustive-deps
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [autoRun, setAutoRun] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -167,6 +184,9 @@ function Studio() {
       } else if (mod && e.key === ",") {
         e.preventDefault();
         setNav("settings");
+      } else if (e.key === "F1") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("anvil:docs-open", { detail: {} }));
       } else if (mod && e.key === "1") {
         e.preventDefault();
         setNav("projects");
@@ -214,7 +234,7 @@ function Studio() {
 
   const current = workspaceId ? projects.find((p) => p.id === workspaceId) : undefined;
   const subtitle =
-    nav === "workspace" && current ? current.name : nav === "settings" ? t("Einstellungen") : nav === "admin" ? t("Entwicklerbereich") : nav === "workshop" ? t("Workshop") : undefined;
+    nav === "workspace" && current ? current.name : nav === "settings" ? t("Einstellungen") : nav === "admin" ? t("Entwicklerbereich") : nav === "workshop" ? t("Workshop") : nav === "docs" ? t("Dokumentation") : undefined;
 
   const commands: Command[] = useMemo(() => {
     const inWs = nav === "workspace" && !!current;
@@ -223,6 +243,7 @@ function Studio() {
       { id: "nav-projects", label: t("Projekte anzeigen"), group: t("Navigation"), icon: <GridIcon size={15} />, shortcut: t("Strg 1"), run: () => setNav("projects") },
       { id: "import", label: t("Bestehendes Projekt importieren"), group: t("Navigation"), icon: <PlusIcon size={15} />, run: () => importExisting() },
       { id: "nav-new", label: t("Neues Projekt erstellen"), group: t("Navigation"), icon: <PlusIcon size={15} />, shortcut: t("Strg N"), run: () => setNav("new") },
+      { id: "nav-docs", label: t("Dokumentation öffnen"), group: t("Navigation"), icon: <BookIcon size={15} />, shortcut: "F1", run: () => window.dispatchEvent(new CustomEvent("anvil:docs-open", { detail: {} })) },
       { id: "nav-settings", label: t("Einstellungen öffnen"), group: t("Navigation"), icon: <GearIcon size={15} />, shortcut: t("Strg ,"), run: () => setNav("settings") },
       { id: "nav-admin", label: admin ? t("Entwicklerbereich öffnen") : t("Als Entwickler anmelden"), group: t("Navigation"), icon: <ShieldIcon size={15} />, run: () => setNav("admin") },
       { id: "ws-run", label: t("Starten"), group: t("Arbeitsbereich"), icon: <PlayIcon size={13} />, shortcut: "F5", disabled: !inWs, run: () => workspaceCommand("run") },
@@ -348,6 +369,9 @@ function Studio() {
     {
       label: t("Hilfe"),
       items: [
+        { label: t("Dokumentation"), shortcut: "F1", run: () => window.dispatchEvent(new CustomEvent("anvil:docs-open", { detail: {} })) },
+        ...(ws.me?.admin ? [{ label: t("Tipps bearbeiten"), checked: docs.editMode, run: () => setEditMode(!docs.editMode) }] : []),
+        "separator" as const,
         { label: t("Einführung starten"), run: () => window.dispatchEvent(new Event("anvil:tour-start")) },
         { label: t("Problem melden"), run: () => openReport({ kind: "manual", projectId: current?.id }) },
         { label: t("Nach Updates suchen"), run: () => checkForUpdate(true) },
@@ -369,7 +393,8 @@ function Studio() {
           showWorkshop={workshopVisible}
         />
         <main className="main">
-          <div className="view" key={nav === "workspace" ? `ws-${current?.id}` : nav}>
+          <div className="view" key={(nav === "workspace" || nav === "docs") && current ? `ws-${current?.id}` : nav}>
+            {nav === "docs" && <Docs target={docTarget} />}
             {nav === "workshop" && (
               <Workshop
                 projects={projects}
@@ -411,8 +436,10 @@ function Studio() {
                 }}
               />
             )}
-            {nav === "workspace" && current && (
-              <Workspace project={current} javaReady={!!java?.installed} autoRun={autoRun} onBack={() => setNav("projects")} onChanged={reload} />
+            {(nav === "workspace" || nav === "docs") && current && (
+              <div className="ws-keep" style={nav === "docs" ? { display: "none" } : undefined}>
+                <Workspace project={current} javaReady={!!java?.installed} autoRun={autoRun} onBack={() => setNav("projects")} onChanged={reload} />
+              </div>
             )}
             {nav === "workspace" && !current && (
               <div className="page">

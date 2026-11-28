@@ -624,6 +624,38 @@ pub async fn ws_admin_patch(app: AppHandle, id: String, patch: Value) -> Result<
     call(&app, reqwest::Method::PATCH, &format!("/api/admin/items/{}", enc(&id)), Some(patch), true).await
 }
 
+/// Dokumentation: Änderungen der Admins (Seiten + Tipps). Ohne Server: leer.
+#[tauri::command]
+pub async fn ws_docs_get(app: AppHandle) -> Result<Value, String> {
+    call(&app, reqwest::Method::GET, "/api/docs", None, false).await
+}
+
+#[tauri::command]
+pub async fn ws_admin_docs_page(app: AppHandle, id: String, page: Option<Value>) -> Result<Value, String> {
+    if !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') || id.is_empty() {
+        return Err("Ungültige Seiten-ID.".into());
+    }
+    let path = format!("/api/admin/docs/pages/{id}");
+    match page {
+        Some(p) => call(&app, reqwest::Method::PUT, &path, Some(p), true).await,
+        None => call(&app, reqwest::Method::DELETE, &path, None, true).await,
+    }
+}
+
+#[tauri::command]
+pub async fn ws_admin_docs_tip(app: AppHandle, anchor: String, tip: Option<Value>) -> Result<Value, String> {
+    match tip {
+        Some(mut t) => {
+            t["anchor"] = Value::String(anchor);
+            call(&app, reqwest::Method::PUT, "/api/admin/docs/tips", Some(t), true).await
+        }
+        None => {
+            let q: String = anchor.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+            call(&app, reqwest::Method::DELETE, &format!("/api/admin/docs/tips?anchor={q}"), None, true).await
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn ws_admin_settings(app: AppHandle, settings: Option<Value>) -> Result<Value, String> {
     match settings {

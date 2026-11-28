@@ -119,6 +119,9 @@ export const wsApi = {
     invoke<WsItem>("ws_admin_action", { id, action, reason, allowResubmit, featured }),
   adminPatch: (id: string, patch: Partial<Pick<WsItem, "title" | "summary" | "description" | "categories" | "reason" | "allowResubmit">>) => invoke<WsItem>("ws_admin_patch", { id, patch }),
   adminSettings: (settings?: WsSettings) => invoke<WsSettings>("ws_admin_settings", { settings: settings ?? null }),
+  docsGet: () => invoke<{ pages: Record<string, unknown>[]; tips: Record<string, Record<string, unknown>> }>("ws_docs_get"),
+  adminDocsPage: (id: string, page: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_page", { id, page }),
+  adminDocsTip: (anchor: string, tip: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_tip", { anchor, tip }),
   play: (item: WsItem) => invoke<void>("play_mod", { req: { itemId: item.id, title: item.title, mcVersion: item.mcVersion, modVersion: item.modVersion || String(item.updatedAt) } }),
 };
 

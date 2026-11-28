@@ -1,3 +1,4 @@
+import { FieldLabel } from "../../docs/Help";
 import { t } from "../../i18n";
 import { useUndoable } from "../../undo";
 import { useEffect, useMemo, useState } from "react";
@@ -163,7 +164,7 @@ export default function ModSettingsTab({ project, onSaved }: { project: Project;
                 <input className="input" value={s.tabName} placeholder={s.name} onChange={(e) => set({ tabName: e.target.value })} />
               </Field>
               <div className="field">
-                <span className="field-label">{t("Symbol")}</span>
+                <FieldLabel>{t("Symbol")}</FieldLabel>
                 <div className="tab-icons">
                   <button type="button" className={s.tabIcon === "" ? "tab-icon-btn active" : "tab-icon-btn"} onClick={() => set({ tabIcon: "" })} data-tip={t("Automatisch")}>
                     <span className="muted small">{t("Auto")}</span>

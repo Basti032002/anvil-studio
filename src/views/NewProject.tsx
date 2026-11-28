@@ -1,3 +1,4 @@
+import { anchorFor, HelpTip } from "../docs/Help";
 import { t, translateMessage } from "../i18n";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
@@ -228,7 +229,8 @@ function Field({ label, hint, id, children }: { label: string; hint?: string; id
   return (
     <div className="field">
       <label htmlFor={id}>
-        {label} {hint && <span className="muted normal">· {hint}</span>}
+        {label}
+        <HelpTip anchor={anchorFor("new-project", label)} /> {hint && <span className="muted normal">· {hint}</span>}
       </label>
       {children}
     </div>

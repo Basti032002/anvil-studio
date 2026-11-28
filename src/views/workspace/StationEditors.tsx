@@ -1,3 +1,4 @@
+import { FieldLabel } from "../../docs/Help";
 import { t } from "../../i18n";
 import { useState } from "react";
 import { BlockDef, MachineRecipe, Project, WorkbenchRecipe, GuiDef, DEFAULT_ENERGY, EnergyDef } from "../../api";
@@ -88,7 +89,7 @@ export function WorkbenchRecipes({ project, block, own, onChange }: { project: P
               </div>
               <div className="recipe-options">
                 <label className="field">
-                  <span className="field-label">{t("Anzahl")}</span>
+                  <FieldLabel>{t("Anzahl")}</FieldLabel>
                   <input className="input" type="number" min={1} max={64} value={r.count} onChange={(e) => set(i, { count: Math.max(1, Math.min(64, Number(e.target.value) || 1)) })} />
                 </label>
               </div>
@@ -137,7 +138,7 @@ export function MachineEditor({ project, block, own, onChange, guis = [], recipe
       {!recipesOnly && (
       <>
       <label className="field">
-        <span className="field-label">{t("Oberfläche")}</span>
+        <FieldLabel>{t("Oberfläche")}</FieldLabel>
         <select className="input" value={machine.gui ?? ""} onChange={(e) => setMachine({ gui: e.target.value })}>
           <option value="">{t("Ofen-Oberfläche (Standard)")}</option>
           {guis.map((g) => (
@@ -184,15 +185,15 @@ export function MachineEditor({ project, block, own, onChange, guis = [], recipe
             </div>
             <div className="recipe-options machine-options">
               <label className="field">
-                <span className="field-label">{t("Eingabe-Anzahl")}</span>
+                <FieldLabel>{t("Eingabe-Anzahl")}</FieldLabel>
                 <input className="input" type="number" min={1} max={64} value={r.inputCount} onChange={(e) => set(i, { inputCount: Math.max(1, Math.min(64, Number(e.target.value) || 1)) })} />
               </label>
               <label className="field">
-                <span className="field-label">{t("Ergebnis-Anzahl")}</span>
+                <FieldLabel>{t("Ergebnis-Anzahl")}</FieldLabel>
                 <input className="input" type="number" min={1} max={64} value={r.outputCount} onChange={(e) => set(i, { outputCount: Math.max(1, Math.min(64, Number(e.target.value) || 1)) })} />
               </label>
               <label className="field">
-                <span className="field-label">{t("Dauer (Sekunden)")}</span>
+                <FieldLabel>{t("Dauer (Sekunden)")}</FieldLabel>
                 <input className="input" type="number" min={0.05} step={0.5} value={r.time / 20} onChange={(e) => set(i, { time: Math.max(1, Math.round((Number(e.target.value) || 1) * 20)) })} />
               </label>
             </div>
@@ -225,7 +226,7 @@ export function MachineEditor({ project, block, own, onChange, guis = [], recipe
 function NumField({ label, value, onChange, min = 0 }: { label: string; value: number; onChange: (v: number) => void; min?: number }) {
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <FieldLabel>{label}</FieldLabel>
       <input className="input" type="number" min={min} value={value} onChange={(e) => onChange(Math.max(min, Math.round(Number(e.target.value) || 0)))} />
     </label>
   );
@@ -243,7 +244,7 @@ export function EnergyEditor({ block, onChange, guis = [] }: { block: BlockDef; 
         <>
           <div className="muted small">{t("Erzeugt Strom (FE) und gibt ihn an alle angrenzenden Blöcke ab – Kabel, Akkus und Maschinen, auch aus anderen Mods.")}</div>
           <label className="field">
-            <span className="field-label">{t("Energiequelle")}</span>
+            <FieldLabel>{t("Energiequelle")}</FieldLabel>
             <div className="energy-sources">
               {(
                 [
@@ -273,7 +274,7 @@ export function EnergyEditor({ block, onChange, guis = [] }: { block: BlockDef; 
       {kind === "generator" && seconds > 0 && <div className="muted small">{t("Ist nach {s} Sekunden voll, wenn nichts abgenommen wird.", { s: String(seconds) })}</div>}
       {kind !== "cable" && (
         <label className="field">
-          <span className="field-label">{t("Oberfläche")}</span>
+          <FieldLabel>{t("Oberfläche")}</FieldLabel>
           <select className="input" value={block.gui ?? ""} onChange={(ev) => onChange({ gui: ev.target.value })}>
             <option value="">{t("Keine – Rechtsklick zeigt den Füllstand")}</option>
             {guis.map((g) => (

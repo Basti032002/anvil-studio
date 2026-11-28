@@ -1,3 +1,4 @@
+import { FieldLabel } from "../../docs/Help";
 import { t } from "../../i18n";
 import { BetaBadge } from "../../features";
 import { NamesField } from "./LogicEditors";
@@ -130,7 +131,7 @@ export default function MobEditor({
           <NamesField names={mob.names ?? {}} onChange={(names) => onChange({ names })} />
 
           <div className="field span-2">
-            <span className="field-label">{t("Körper & Verhalten wie")}</span>
+            <FieldLabel>{t("Körper & Verhalten wie")}</FieldLabel>
             <div className="mob-models">
               {MOB_MODELS.map((m) => (
                 <button
@@ -154,7 +155,7 @@ export default function MobEditor({
           </div>
 
           <div className="field">
-            <span className="field-label">{t("Spawn-Ei")}</span>
+            <FieldLabel>{t("Spawn-Ei")}</FieldLabel>
             <div className="row gap-6">
               <input type="color" className="color-input" value={mob.eggPrimary} onChange={(e) => onChange({ eggPrimary: e.target.value })} aria-label={t("Grundfarbe")} />
               <input type="color" className="color-input" value={mob.eggSecondary} onChange={(e) => onChange({ eggSecondary: e.target.value })} aria-label={t("Fleckenfarbe")} />
@@ -204,7 +205,7 @@ export default function MobEditor({
                 <Num value={mob.weight} min={1} max={200} onChange={(v) => onChange({ weight: v })} />
               </Field>
               <div className="field">
-                <span className="field-label">{t("Gruppengröße")}</span>
+                <FieldLabel>{t("Gruppengröße")}</FieldLabel>
                 <div className="row gap-6">
                   <Num value={mob.groupMin} min={1} max={16} onChange={(v) => onChange({ groupMin: v })} />
                   <span className="muted">–</span>

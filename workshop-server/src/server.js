@@ -754,6 +754,53 @@ export function buildServer() {
     return saveSettings(db, req.body || {});
   });
 
+  // ---- Dokumentation: Seiten und Tipps (Grundfassung kommt mit der App, hier nur Änderungen) ----
+  const DOC_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+  const ANCHOR = /^[\p{L}\p{N} _.,:;!?()\/&'’„“"–-]{1,200}$/u;
+  const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+  app.get("/api/docs", async () => {
+    const pages = db.prepare("SELECT id, data, updated_at, updated_by FROM docs_pages").all().map((r) => ({ ...JSON.parse(r.data), id: r.id, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+    const tips = Object.fromEntries(db.prepare("SELECT anchor, data, updated_at, updated_by FROM docs_tips").all().map((r) => [r.anchor, { ...JSON.parse(r.data), updatedAt: r.updated_at, updatedBy: r.updated_by }]));
+    return { pages, tips };
+  });
+  app.put("/api/admin/docs/pages/:id", { bodyLimit: 512 * 1024 }, async (req) => {
+    const u = requireAdmin(req);
+    const id = String(req.params.id);
+    if (!DOC_ID.test(id)) throw fail(400, "Ungültige Seiten-ID (a–z, 0–9, - und _).");
+    const b = req.body || {};
+    const data = b.deleted
+      ? { deleted: true }
+      : {
+          title: str(b.title, 200).trim() || id,
+          category: str(b.category, 80).trim(),
+          order: Number.isFinite(b.order) ? Math.round(b.order) : 0,
+          status: b.status === "draft" ? "draft" : "published",
+          body: str(b.body, 200000),
+          links: Array.isArray(b.links) ? b.links.filter((x) => typeof x === "string" && ANCHOR.test(x)).slice(0, 200) : [],
+        };
+    db.prepare("INSERT INTO docs_pages (id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by").run(id, JSON.stringify(data), now(), u.name);
+    return { ok: true, id, ...data, updatedAt: now(), updatedBy: u.name };
+  });
+  app.delete("/api/admin/docs/pages/:id", async (req) => {
+    requireAdmin(req);
+    db.prepare("DELETE FROM docs_pages WHERE id = ?").run(String(req.params.id));
+    return { ok: true };
+  });
+  app.put("/api/admin/docs/tips", async (req) => {
+    const u = requireAdmin(req);
+    const b = req.body || {};
+    const anchor = str(b.anchor, 200);
+    if (!ANCHOR.test(anchor)) throw fail(400, "Ungültige Stelle.");
+    const data = b.deleted ? { deleted: true } : { text: str(b.text, 4000).trim(), page: DOC_ID.test(String(b.page || "")) ? b.page : "", section: str(b.section, 120).trim() };
+    db.prepare("INSERT INTO docs_tips (anchor, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(anchor) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by").run(anchor, JSON.stringify(data), now(), u.name);
+    return { ok: true, anchor, ...data };
+  });
+  app.delete("/api/admin/docs/tips", async (req) => {
+    requireAdmin(req);
+    db.prepare("DELETE FROM docs_tips WHERE anchor = ?").run(str(req.query?.anchor, 200));
+    return { ok: true };
+  });
+
   app.get("/api/health", async () => ({ ok: true, categories: CATEGORIES }));
 
   // Öffentliche Startseite für Browser-Besucher – der Workshop selbst läuft in der App

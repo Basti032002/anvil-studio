@@ -1,3 +1,4 @@
+import DocsAdmin from "../docs/DocsAdmin";
 import { t } from "../i18n";
 import { ALL_FEATURES, FEATURE_GROUPS } from "../features";
 import { confirmDialog } from "../components/Overlay";
@@ -34,19 +35,7 @@ export default function Admin() {
   const account = useAccount();
   const ws = useWorkshop();
   // Nur Workshop-Admin (ohne GitHub-Entwicklerzugang): direkt die Workshop-Verwaltung
-  if (ws.me?.admin && !account?.isAdmin) {
-    return (
-      <div className="page admin">
-        <header className="page-header">
-          <div>
-            <div className="eyebrow">{t("Admin")}</div>
-            <h1>{t("Workshop verwalten")}</h1>
-          </div>
-        </header>
-        <WorkshopAdmin />
-      </div>
-    );
-  }
+  if (ws.me?.admin && !account?.isAdmin) return <WorkshopOnlyAdmin />;
   if (!account) {
     return (
       <div className="admin-login">
@@ -186,7 +175,7 @@ export function GitHubLogin({ compact }: { compact?: boolean }) {
 
 // ---- Dashboard ------------------------------------------------------------------
 
-type Tab = "overview" | "publish" | "releases" | "testers" | "builds" | "features" | "workshop";
+type Tab = "overview" | "publish" | "releases" | "testers" | "builds" | "features" | "workshop" | "docs";
 
 function Dashboard({ account }: { account: AccountInfo }) {
   const user = account.user;
@@ -252,11 +241,14 @@ function Dashboard({ account }: { account: AccountInfo }) {
           { value: "builds", label: t("Builds") },
           { value: "features", label: t("Funktionen") },
           { value: "workshop", label: t("Workshop") },
+          { value: "docs", label: t("Dokumentation") },
         ]}
       />
 
       {tab === "features" ? (
         <BetaCard />
+      ) : tab === "docs" ? (
+        <DocsAdmin />
       ) : tab === "workshop" ? (
         <>
           <WorkshopServerCard />
@@ -868,6 +860,31 @@ function BuildsTab({ runs, onChanged }: { runs: RunRow[]; onChanged: () => void 
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Nur Workshop-Admin: Workshop verwalten und Dokumentation pflegen */
+function WorkshopOnlyAdmin() {
+  const [tab, setTab] = useState<"workshop" | "docs">("workshop");
+  return (
+    <div className="page admin">
+      <header className="page-header">
+        <div>
+          <div className="eyebrow">{t("Admin")}</div>
+          <h1>{tab === "docs" ? t("Dokumentation") : t("Workshop verwalten")}</h1>
+        </div>
+      </header>
+      <Segmented
+        label={t("Bereich")}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "workshop", label: t("Workshop") },
+          { value: "docs", label: t("Dokumentation") },
+        ]}
+      />
+      {tab === "docs" ? <DocsAdmin /> : <WorkshopAdmin />}
     </div>
   );
 }

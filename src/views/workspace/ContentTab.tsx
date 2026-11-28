@@ -1,3 +1,4 @@
+import { DocScope } from "../../docs/Help";
 import { getDraft, setDraft } from "./draft";
 import { BetaBadge, featureOfBlock, featureOfItem } from "../../features";
 import { useUndoable, getPresent } from "../../undo";
@@ -821,6 +822,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
     ) : null;
 
   return (
+    <DocScope scope={view === "settings" ? "modsettings" : view ? view : sel?.kind ?? "project"}>
     <div className="content">
       <aside className="content-list" style={treeOpen ? undefined : { display: "none" }}>
         <div className="content-list-search">
@@ -1642,6 +1644,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
       </div>
       {createGroup && <CreateMenu group={createGroup} onPick={create} onClose={() => setCreateGroup(null)} />}
     </div>
+    </DocScope>
   );
 }
 

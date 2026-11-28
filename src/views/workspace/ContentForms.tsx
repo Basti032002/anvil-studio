@@ -1,3 +1,4 @@
+import { FieldLabel, HelpTip } from "../../docs/Help";
 import { t } from "../../i18n";
 import ModelEditor, { MODEL_PRESETS, ModelPreview, useTexFor } from "./ModelEditor";
 import { useState } from "react";
@@ -37,7 +38,8 @@ export function Field({ label, hint, children, span }: { label: string; hint?: s
   return (
     <label className={span ? "field span-2" : "field"}>
       <span className="field-label">
-        {label} {hint && <span className="muted normal">· {hint}</span>}
+        {label}
+        <HelpTip label={label} /> {hint && <span className="muted normal">· {hint}</span>}
       </span>
       {children}
     </label>
@@ -332,7 +334,7 @@ export function ItemKindSwitch({ item, onChange }: { item: ItemDef; onChange: (p
   ] as const;
   return (
     <div className="span-2 item-abilities">
-      <span className="field-label">{t("Fähigkeiten")}</span>
+      <FieldLabel>{t("Fähigkeiten")}</FieldLabel>
       <div className="item-ability-row">
         {chips.map((x) => (
           <button
@@ -450,7 +452,7 @@ export function ArmorForm({
           <input className="input mono" value={item.armorMaterial} onChange={(e) => onChange({ armorMaterial: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") })} />
         </Field>
         <div className="field span-2">
-          <span className="field-label">{t("Vorlage")}</span>
+          <FieldLabel>{t("Vorlage")}</FieldLabel>
           <div className="row gap-6">
             {(["iron", "diamond", "netherite"] as ArmorTier[]).map((tier) => (
               <button key={tier} type="button" className="btn small" onClick={() => onChange(armorPreset(tier, item.armorSlot))}>

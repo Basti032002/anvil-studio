@@ -1,3 +1,4 @@
+import { anchorFor, HelpTip } from "../../docs/Help";
 import { t } from "../../i18n";
 import { BetaBadge, type FeatureId } from "../../features";
 import { useEffect, useState } from "react";
@@ -203,6 +204,7 @@ export default function CreateMenu({ group = "all", onPick, onClose }: { group?:
                       <span className="create-card-title">
                         {c.title}
                         <BetaBadge feature={featureOfChoice(c.choice)} />
+                        <HelpTip anchor={anchorFor("create", c.title)} />
                       </span>
                       <span className="create-card-desc">{c.desc}</span>
                     </button>

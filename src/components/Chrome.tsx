@@ -13,6 +13,7 @@ import {
   CubeIcon,
   DownloadIcon,
   GearIcon,
+  BookIcon,
   GridIcon,
   MaximizeIcon,
   MinimizeIcon,
@@ -76,7 +77,7 @@ export function TitleBar({ subtitle, onSearch, menu }: { subtitle?: string; onSe
   );
 }
 
-export type NavKey = "workshop" | "projects" | "workspace" | "new" | "settings" | "admin";
+export type NavKey = "workshop" | "projects" | "workspace" | "new" | "settings" | "admin" | "docs";
 
 export function ActivityBar({
   active,
@@ -101,6 +102,7 @@ export function ActivityBar({
   ];
   const topIndex = top.findIndex((t) => t.key === active);
   const bottom: { key: NavKey; label: string; icon: React.ReactNode }[] = [
+    { key: "docs", label: t("Dokumentation  ·  F1"), icon: <BookIcon size={19} /> },
     ...(showAdmin ? [{ key: "admin" as NavKey, label: t("Entwicklerbereich"), icon: <ShieldIcon size={19} /> }] : []),
     { key: "settings", label: t("Einstellungen  ·  Strg ,"), icon: <GearIcon size={19} /> },
   ];

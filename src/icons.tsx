@@ -1,5 +1,7 @@
 // Icons: Phosphor (Bold) – klare, gleichmäßige Linien in der Textfarbe.
 import {
+  BookOpenText,
+  Question,
   PuzzlePiece,
   Bell,
   Star,
@@ -254,3 +256,5 @@ export const BatteryIcon = ({ size = 16 }: P) => <BatteryCharging size={size} we
 export const PlugIcon = ({ size = 16 }: P) => <Plug size={size} weight="bold" aria-hidden="true" />;
 export const SolarIcon = ({ size = 16 }: P) => <SolarPanel size={size} weight="bold" aria-hidden="true" />;
 export const PuzzleIcon = ({ size = 16 }: P) => <PuzzlePiece size={size} weight="bold" aria-hidden="true" />;
+export const BookIcon = ({ size = 16 }: P) => <BookOpenText size={size} weight="bold" aria-hidden="true" />;
+export const QuestionIcon = ({ size = 16 }: P) => <Question size={size} weight="bold" aria-hidden="true" />;

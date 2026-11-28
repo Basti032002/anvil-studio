@@ -137,3 +137,31 @@ export function translateMessage(text: string): string {
   }
   return translateLine(text);
 }
+
+// ---- Rückwärts: angezeigter Text → deutscher Schlüssel (für Doku-Anker) ----
+let reverse: Map<string, string> | null = null;
+let reverseTpl: { re: RegExp; key: string }[] | null = null;
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Deutschen Originaltext zu einem (ggf. übersetzten) Text finden; Vorlagen mit {x} werden erkannt. */
+export function keyOf(text: string): string {
+  const s = text.trim();
+  if (!reverse) {
+    reverse = new Map();
+    reverseTpl = [];
+    const src: Record<string, string> = dict ?? Object.fromEntries(Object.keys(en).map((k) => [k, k]));
+    for (const [k, v] of Object.entries(src)) {
+      if (!reverse.has(v)) reverse.set(v, k);
+      if (k.includes("{")) {
+        try {
+          reverseTpl.push({ re: new RegExp("^" + v.split(/\{[a-zA-Z0-9_]+\}/).map(esc).join(".*?") + "$"), key: k });
+        } catch {
+          /* ignorieren */
+        }
+      }
+    }
+  }
+  const hit = reverse.get(s);
+  if (hit) return hit;
+  for (const tpl of reverseTpl!) if (tpl.re.test(s)) return tpl.key;
+  return s;
+}

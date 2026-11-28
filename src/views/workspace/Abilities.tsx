@@ -1,3 +1,4 @@
+import { FieldLabel } from "../../docs/Help";
 import { t } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Ability, AbilityKind, Blueprint, BlockDef, Content, Project } from "../../api";
@@ -249,7 +250,7 @@ function summary(a: Ability, b: BlockDef, c: Content): string {
 function NumIn({ label, value, onChange, min = 0, max = 2_000_000_000, unit }: { label: string; value: string | undefined; onChange: (v: string) => void; min?: number; max?: number; unit?: string }) {
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <FieldLabel>{label}</FieldLabel>
       <span className="input-unit">
         <input className="input" type="number" min={min} max={max} value={value ?? ""} onChange={(e) => onChange(String(Math.max(min, Math.min(max, Math.round(Number(e.target.value) || 0)))))} />
         {unit && <span className="muted small">{unit}</span>}
@@ -287,7 +288,7 @@ function AbilityForm({
       <div className="ability-grid">
         {(info.fields ?? []).map((f) => (
           <label key={f.key} className="field">
-            <span className="field-label">{f.label}</span>
+            <FieldLabel>{f.label}</FieldLabel>
             {f.type === "select" || f.type === "bool" ? (
               <select className="input" value={p[f.key] ?? f.def ?? ""} onChange={(e) => set({ [f.key]: e.target.value })}>
                 {(f.type === "bool" ? [["true", t("Ja")], ["false", t("Nein")]] : (f.options ?? []).map((o) => (Array.isArray(o) ? o : [o.id, o.label]))).map(([v, l]) => (
@@ -315,7 +316,7 @@ function AbilityForm({
             <NumIn label={t("Max. raus pro Tick")} unit="FE" value={p.out} onChange={(v) => set({ out: v })} />
           </div>
           <div className="field">
-            <span className="field-label">{t("Seiten")}{!has("facing") && <span className="muted"> · {t("ohne Ausrichtung ist „vorne“ Norden")}</span>}</span>
+            <FieldLabel>{t("Seiten")}{!has("facing") && <span className="muted"> · {t("ohne Ausrichtung ist „vorne“ Norden")}</span>}</FieldLabel>
             <div className="ability-sides">
               {SIDE_NAMES.map((n, i) => (
                 <label key={n} className={`ability-side side-${sides[i]}`}>
@@ -347,7 +348,7 @@ function AbilityForm({
       return (
         <>
           <label className="field">
-            <span className="field-label">{t("Slots · {n}", { n })}</span>
+            <FieldLabel>{t("Slots · {n}", { n })}</FieldLabel>
             <input type="range" className="range full" min={1} max={54} value={n} onChange={(e) => set({ slots: e.target.value })} />
           </label>
           <div className="muted small">
@@ -373,7 +374,7 @@ function AbilityForm({
     case "gui":
       return (
         <label className="field">
-          <span className="field-label">{t("Oberfläche")}</span>
+          <FieldLabel>{t("Oberfläche")}</FieldLabel>
           <select className="input" value={p.gui ?? ""} onChange={(e) => set({ gui: e.target.value })}>
             <option value="">{t("– wählen –")}</option>
             {(content.guis ?? []).map((g) => (
@@ -388,7 +389,7 @@ function AbilityForm({
     case "facing":
       return (
         <label className="field">
-          <span className="field-label">{t("Richtungen")}</span>
+          <FieldLabel>{t("Richtungen")}</FieldLabel>
           <select className="input" value={p.mode ?? "horizontal"} onChange={(e) => set({ mode: e.target.value })}>
             <option value="horizontal">{t("4 Himmelsrichtungen (wie Ofen)")}</option>
             <option value="all">{t("Alle 6 Richtungen (wie Spender)")}</option>
@@ -402,11 +403,11 @@ function AbilityForm({
       return (
         <div className="ability-grid">
           <label className="field">
-            <span className="field-label">{t("Leuchtkraft · {l}", { l: p.level ?? "15" })}</span>
+            <FieldLabel>{t("Leuchtkraft · {l}", { l: p.level ?? "15" })}</FieldLabel>
             <input type="range" className="range full" min={1} max={15} value={p.level ?? "15"} onChange={(e) => set({ level: e.target.value })} />
           </label>
           <label className="field">
-            <span className="field-label">{t("Wann")}</span>
+            <FieldLabel>{t("Wann")}</FieldLabel>
             <select className="input" value={has("active") ? (p.when ?? "always") : "always"} disabled={!has("active")} onChange={(e) => set({ when: e.target.value })}>
               <option value="always">{t("Immer")}</option>
               <option value="active">{t("Nur wenn an")}</option>
@@ -429,7 +430,7 @@ function AbilityForm({
     case "connect":
       return (
         <label className="field">
-          <span className="field-label">{t("Verbindet sich mit")}</span>
+          <FieldLabel>{t("Verbindet sich mit")}</FieldLabel>
           <select className="input" value={p.to ?? "energy"} onChange={(e) => set({ to: e.target.value })}>
             <option value="energy">{t("Allem, was Strom hat (Kabel)")}</option>
             <option value="inventory">{t("Inventaren (Röhren)")}</option>

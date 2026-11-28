@@ -60,6 +60,19 @@ export function openDb(dataDir) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    -- Dokumentation: Änderungen der Admins an Seiten und Tipps (die App bringt die Grundfassung mit)
+    CREATE TABLE IF NOT EXISTS docs_pages (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS docs_tips (
+      anchor TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT ''
+    );
     CREATE TABLE IF NOT EXISTS downloads (
       item_id TEXT NOT NULL,
       day INTEGER NOT NULL,
