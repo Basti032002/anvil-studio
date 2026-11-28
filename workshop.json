@@ -2,7 +2,6 @@
   "enabled": false,
   "url": "https://workshop.forge-host.net",
   "beta": [
-    "blocks",
     "blueprints",
     "dimensions",
     "events",
