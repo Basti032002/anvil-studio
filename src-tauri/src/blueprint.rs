@@ -211,6 +211,8 @@ fn text_expr(api: &BpApi, s: &str) -> String {
         let token = &after[..j];
         let expr = if token == "player" {
             Some("(player != null ? player.getName().getString() : \"\")".to_string())
+        } else if token == "message" {
+            Some("(message != null ? message : \"\")".to_string())
         } else if let Some(v) = token.strip_prefix("var:") {
             Some(var_get(api, v, "player"))
         } else if let Some(v) = token.strip_prefix("global:") {
@@ -342,6 +344,45 @@ impl<'a> Gen<'a> {
                 }
                 c.push('\n');
                 c + &next(stack)
+            }
+            "chance" => {
+                let pct = self.num_in(n, "percent", 25.0);
+                let t = self.follow(&n.id, "true", depth + 1, in_lambda, stack);
+                let f = self.follow(&n.id, "false", depth + 1, in_lambda, stack);
+                let mut c = format!("{ind}if (level.getRandom().nextDouble() * 100.0 < ({pct})) {{\n{t}{ind}}}");
+                if !f.is_empty() {
+                    c.push_str(&format!(" else {{\n{f}{ind}}}"));
+                }
+                c.push('\n');
+                c + &next(stack)
+            }
+            "cooldown" => {
+                let ticks = (num(p, "seconds", 5.0, 0.05, 86400.0) * 20.0).round() as i64;
+                let k = self.seq.get() + 1;
+                self.seq.set(k);
+                self.extra.borrow_mut().push_str(&format!("\n    private static final java.util.Map<String, Long> anvilCd{k} = new java.util.HashMap<>();\n"));
+                let key = if prop(p, "per") == "all" { "\"*\"".to_string() } else { "(player != null ? player.getStringUUID() : \"*\")".to_string() };
+                let ready = self.follow(&n.id, "next", depth + 1, in_lambda, stack);
+                let wait = self.follow(&n.id, "wait", depth + 1, in_lambda, stack);
+                let mut c = format!(
+                    "{ind}{{\n{ind}    String cdKey{k} = {key};\n{ind}    long cdNow{k} = level.getGameTime();\n{ind}    Long cdLast{k} = anvilCd{k}.get(cdKey{k});\n{ind}    if (cdLast{k} == null || cdNow{k} - cdLast{k} >= {ticks}L) {{\n{ind}        anvilCd{k}.put(cdKey{k}, cdNow{k});\n{ready}{ind}    }}"
+                );
+                if !wait.is_empty() {
+                    c.push_str(&format!(" else {{\n{wait}{ind}    }}"));
+                }
+                c.push_str(&format!("\n{ind}}}\n"));
+                c
+            }
+            "once" => {
+                let key = var_name(if prop(p, "key").trim().is_empty() { &n.id } else { prop(p, "key") });
+                let first = self.follow(&n.id, "next", depth + 1, in_lambda, stack);
+                let again = self.follow(&n.id, "again", depth + 1, in_lambda, stack);
+                let mut c = format!("{ind}if (player != null && player.addTag(\"anvil_once_{}\")) {{\n{first}{ind}}}", js(&key));
+                if !again.is_empty() {
+                    c.push_str(&format!(" else if (player != null) {{\n{again}{ind}}}"));
+                }
+                c.push('\n');
+                c
             }
             "delay" => {
                 let ticks = (num(p, "seconds", 1.0, 0.05, 3600.0) * 20.0).round() as i64;
@@ -1063,6 +1104,34 @@ impl<'a> Gen<'a> {
             "val_blk_redstone" => (format!("level.getBestNeighborSignal({pos})"), "num"),
             "val_blk_lit" => (format!("anvilBlkIsLit(level, {pos})"), "bool"),
             "val_sneaking" => ("(player != null && player.isShiftKeyDown())".into(), "bool"),
+            "val_has_item" | "val_count_item" | "val_holding" => {
+                let item = prop(p, "item");
+                if !id_ok(item) {
+                    return (if n.kind == "val_count_item" { "0".into() } else { "false".into() }, if n.kind == "val_count_item" { "num" } else { "bool" });
+                }
+                let it = format!("anvilBpItem(\"{}\")", rid(self.api, item));
+                match n.kind.as_str() {
+                    "val_count_item" => (format!("(player != null ? player.getInventory().countItem({it}) : 0)"), "num"),
+                    "val_holding" => (format!("(player != null && player.getMainHandItem().is({it}))"), "bool"),
+                    _ => (format!("(player != null && player.getInventory().countItem({it}) >= {})", self.num_in_d(n, "count", 1.0, d)), "bool"),
+                }
+            }
+            "val_has_tag" => (format!("(player != null && player.getTags().contains(\"{}\"))", js(&var_name(prop(p, "tag")))), "bool"),
+            "val_in_dim" => {
+                let dim = prop(p, "dim").trim();
+                let dim = if dim.is_empty() { "minecraft:overworld".to_string() } else if dim.contains(':') { dim.to_string() } else { format!("{}:{dim}", self.api.modid) };
+                (format!("level.dimension().location().toString().equals(\"{}\")", js(&dim)), "bool")
+            }
+            "val_player_name" => ("(player != null ? player.getName().getString() : \"\")".into(), "text"),
+            "val_contains" => {
+                let a = self.pin_d(n, "a", "text", d).unwrap_or_else(|| text_expr(self.api, prop(p, "a")));
+                let b = self.pin_d(n, "b", "text", d).unwrap_or_else(|| text_expr(self.api, prop(p, "b")));
+                (format!("String.valueOf({a}).toLowerCase(java.util.Locale.ROOT).contains(String.valueOf({b}).toLowerCase(java.util.Locale.ROOT))"), "bool")
+            }
+            "val_clamp" => {
+                let (v, lo, hi) = (self.num_in_d(n, "in", 0.0, d), self.num_in_d(n, "min", 0.0, d), self.num_in_d(n, "max", 10.0, d));
+                (format!("Math.max({lo}, Math.min({hi}, {v}))"), "num")
+            }
             k if k.contains(':') => {
                 let Some(def) = crate::plugins::node_def(k) else { return ("0".into(), "num") };
                 let filled = plugin_defaults(n, &def);
@@ -1557,7 +1626,7 @@ pub fn generate(blueprints: &[Blueprint], api: &BpApi) -> (Vec<&'static str>, St
     }}
 
     private static Item anvilBpItem(String id) {{
-        return BuiltInRegistries.ITEM.{get}(ResourceLocation.parse(id));
+        return BuiltInRegistries.ITEM.{get}(net.minecraft.resources.ResourceLocation.parse(id));
     }}
 
     private static double anvilRandom(ServerLevel level, double lo, double hi) {{

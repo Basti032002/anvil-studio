@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
-import { AnvilLogo } from "../icons";
-import { getSettings } from "../state";
+import { AnvilLogo, BlueprintIcon, CubeIcon, PlayIcon } from "../icons";
+import { getSettings, useAppVersion } from "../state";
 import { studioAccount } from "../studioAccount";
 import { TitleBar } from "./Chrome";
 
@@ -10,6 +10,7 @@ type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 
 /** Vor dem Studio: Anmelden oder Konto erstellen (E-Mail + Passwort, Bestätigung per Code) */
 export default function AuthGate({ offlineError }: { offlineError?: string }) {
+  const version = useAppVersion();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -85,12 +86,41 @@ export default function AuthGate({ offlineError }: { offlineError?: string }) {
     <div className="shell">
       <TitleBar />
       <div className="auth">
+        <div className="auth-window">
         <div className="auth-side" aria-hidden="true">
-          <span className="auth-logo">
-            <AnvilLogo size={44} />
-          </span>
-          <div className="auth-brand">{t("Anvil Studio")}</div>
+          <div className="auth-head">
+            <span className="auth-logo">
+              <AnvilLogo size={22} />
+            </span>
+            <span>
+              <div className="auth-brand">{t("Anvil Studio")}</div>
+              <div className="auth-ver">{version ? `v${version}` : ""}</div>
+            </span>
+          </div>
           <div className="auth-tag">{t("Eigene Minecraft-Mods bauen – ohne programmieren zu müssen.")}</div>
+          <ul className="auth-points">
+            <li>
+              <CubeIcon size={14} />
+              <span>
+                <b>{t("Blöcke, Items und Kreaturen")}</b>
+                <span>{t("Mit Formularen statt Code – Texturen malst du direkt im Studio.")}</span>
+              </span>
+            </li>
+            <li>
+              <BlueprintIcon size={14} />
+              <span>
+                <b>{t("Logik mit Blueprints")}</b>
+                <span>{t("Knoten verbinden: Wenn das passiert, dann tu das.")}</span>
+              </span>
+            </li>
+            <li>
+              <PlayIcon size={13} />
+              <span>
+                <b>{t("Mit einem Klick testen")}</b>
+                <span>{t("Minecraft startet mit deiner Mod – Änderungen per Hot Reload.")}</span>
+              </span>
+            </li>
+          </ul>
         </div>
         <form className="auth-card" onSubmit={submit}>
           <div className="auth-title">{titles[mode][0]}</div>
@@ -200,6 +230,7 @@ export default function AuthGate({ offlineError }: { offlineError?: string }) {
             )}
           </div>
         </form>
+        </div>
       </div>
     </div>
   );

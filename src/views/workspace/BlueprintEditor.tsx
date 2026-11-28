@@ -1518,6 +1518,7 @@ function PropInput({ project, content, own, spec, props = {}, value, onChange }:
             </option>
           ))}
           <option value="minecraft:overworld">{t("Oberwelt")}</option>
+          <option value="minecraft:the_nether">{t("Nether")}</option>
           <option value="minecraft:the_end">{t("End")}</option>
         </select>
       );

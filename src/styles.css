@@ -2499,3 +2499,24 @@ button.doc-crumb:hover { background: var(--hover); color: var(--text); }
 .used-in-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .used-in-row:hover { background: var(--hover); color: var(--text); }
 .used-in-row svg:last-child { color: var(--muted); }
+
+/* Anmelden – Profi-Design */
+.auth { display: grid; place-items: center; grid-template-columns: 1fr; padding: 24px; background-color: var(--bg); background-image: radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1px), radial-gradient(800px 500px at 50% 40%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%); background-size: 22px 22px, 100% 100%; }
+.auth-window { width: min(880px, 100%); min-height: 520px; display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); animation: rise var(--med) var(--ease); }
+.auth-side { justify-content: flex-start; gap: 18px; padding: 30px 32px; background: var(--panel); border-right: 1px solid var(--border); }
+.auth-head { display: flex; align-items: center; gap: 12px; }
+.auth-logo { width: 38px; height: 38px; border-radius: 9px; box-shadow: none; }
+.auth-brand { font-size: 17px; font-weight: 700; }
+.auth-ver { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.auth-tag { font-size: 13.5px; max-width: none; color: var(--text-2); }
+.auth-points { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.auth-points li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); color: var(--accent); }
+.auth-points li > span { display: flex; flex-direction: column; gap: 3px; color: var(--text); }
+.auth-points li b { font-weight: 600; font-size: 13px; }
+.auth-points li > span > span { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.auth-card { width: auto; align-self: stretch; justify-self: stretch; padding: 30px 32px; gap: 12px; justify-content: center; }
+.auth-title { font-size: 19px; }
+.auth-field { font-size: 12px; color: var(--text-2); gap: 5px; }
+.auth-field .input { height: 34px; font-size: 13px; background: var(--bg); }
+.auth-submit { height: 36px; font-size: 13px; }
+@media (max-width: 760px) { .auth-window { grid-template-columns: 1fr; } .auth-side { display: none; } }

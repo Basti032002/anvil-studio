@@ -4697,6 +4697,63 @@ mod tests {
                 link("f", "next", "f1"),
             ];
             c.blueprints.push(Blueprint { name: "Logik".into(), enabled: true, nodes, links, ..Default::default() });
+            // Neue Knoten (dev.44): Zufall, Abklingzeit, Einmal, Inventar-/Text-/Dimensions-Werte
+            let pin = |a: &str, b: &str, key: &str| BpLink { from: a.into(), out: "value".into(), to: b.into(), pin: key.into() };
+            let nodes = vec![
+                node("e", "ev_chat", &[]),
+                node("ch", "chance", &[("percent", "50")]),
+                node("cnt", "val_count_item", &[("item", "ruby")]),
+                node("cl", "val_clamp", &[("min", "0"), ("max", "100")]),
+                node("cd", "cooldown", &[("seconds", "3"), ("per", "player")]),
+                node("cd2", "cooldown", &[("seconds", "1.5"), ("per", "all")]),
+                node("on", "once", &[("key", "Willkommen 1")]),
+                node("iff", "if", &[]),
+                node("hi", "val_has_item", &[("item", "minecraft:diamond")]),
+                node("hold", "val_holding", &[("item", "ruby")]),
+                node("tag", "val_has_tag", &[("tag", "vip")]),
+                node("or1", "val_or", &[]),
+                node("and1", "val_and", &[]),
+                node("pn", "val_player_name", &[]),
+                node("j", "val_join", &[("b", " schreibt")]),
+                node("m1", "message", &[]),
+                node("m2", "message", &[("text", "Warte noch")]),
+                node("m3", "message", &[("text", "Schon gesehen")]),
+                node("ct", "val_contains", &[("a", "{message}"), ("b", "hallo")]),
+                node("dim", "val_in_dim", &[("dim", "traumland")]),
+                node("dim2", "val_in_dim", &[("dim", "minecraft:the_nether")]),
+                node("or2", "val_or", &[]),
+                node("or3", "val_or", &[]),
+                node("if2", "if", &[]),
+                node("m4", "message", &[("text", "Hallo zurück")]),
+            ];
+            let links = vec![
+                link("e", "next", "ch"),
+                pin("cl", "ch", "percent"),
+                pin("cnt", "cl", "in"),
+                pin("cnt", "hi", "count"),
+                link("ch", "true", "cd"),
+                link("ch", "false", "cd2"),
+                link("cd", "next", "on"),
+                link("cd", "wait", "m2"),
+                link("cd2", "next", "m4"),
+                link("on", "next", "iff"),
+                link("on", "again", "m3"),
+                pin("and1", "iff", "ifcond"),
+                pin("hi", "and1", "a"),
+                pin("or1", "and1", "b"),
+                pin("hold", "or1", "a"),
+                pin("tag", "or1", "b"),
+                link("iff", "true", "m1"),
+                pin("j", "m1", "text"),
+                pin("pn", "j", "a"),
+                link("iff", "next", "if2"),
+                pin("or2", "if2", "ifcond"),
+                pin("ct", "or2", "a"),
+                pin("or3", "or2", "b"),
+                pin("dim", "or3", "a"),
+                pin("dim2", "or3", "b"),
+            ];
+            c.blueprints.push(Blueprint { name: "Neue Knoten".into(), enabled: true, nodes, links, ..Default::default() });
             // Variablen aller Arten und Gültigkeiten + neue Aktionen
             use crate::blueprint::VarDef;
             for (name, kind, scope, def) in [
