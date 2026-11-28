@@ -21,6 +21,9 @@ pub struct ModSettings {
     pub logo: Option<String>,
     pub tab_name: String,
     pub tab_icon: String,
+    /// Zusätzliche Kreativ-Tabs
+    #[serde(default)]
+    pub tabs: Vec<crate::content::CreativeTab>,
 }
 
 fn root(p: &Project) -> PathBuf {
@@ -80,6 +83,7 @@ pub fn mod_settings_get(app: AppHandle, project_id: String) -> Result<ModSetting
         logo,
         tab_name: content.tab_name,
         tab_icon: content.tab_icon,
+        tabs: content.tabs,
     })
 }
 
@@ -210,6 +214,13 @@ pub fn mod_settings_save(app: AppHandle, project_id: String, settings: ModSettin
     let (mut content, _) = crate::content::load(&p)?;
     content.tab_name = s.tab_name.trim().to_string();
     content.tab_icon = s.tab_icon.trim().to_string();
+    let mut seen = std::collections::HashSet::new();
+    content.tabs = s
+        .tabs
+        .iter()
+        .map(|t| crate::content::CreativeTab { id: t.id.trim().to_lowercase(), name: t.name.trim().to_string(), icon: t.icon.trim().to_string() })
+        .filter(|t| crate::content::tab_id_ok(&t.id) && seen.insert(t.id.clone()))
+        .collect();
     if content.blocks.is_empty() && content.items.is_empty() && content.mobs.is_empty() {
         crate::content::save_file(&p, &content)?;
     } else {

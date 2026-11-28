@@ -1,6 +1,6 @@
 import { getDraft, setDraft } from "./draft";
 import { BetaBadge, featureOfBlock, featureOfItem } from "../../features";
-import { useUndoable } from "../../undo";
+import { useUndoable, getPresent } from "../../undo";
 import { t } from "../../i18n";
 import { confirmDialog, contextMenu, MenuItem } from "../../components/Overlay";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
@@ -22,6 +22,8 @@ const usesOnlyLib = (f: Faces) =>
   f.mode === "all" ? !!f.all : f.mode === "pillar" ? !!(f.top && f.bottom && f.side) : f.mode === "each" ? !!(f.top && f.bottom && f.north && f.south && f.east && f.west) : false;
 import { ArmorForm, BlockExtras, Field, ItemKindSwitch, NameFields, SubTabs, ToolForm } from "./ContentForms";
 import MobEditor from "./MobEditor";
+import MultiEdit from "./MultiEdit";
+import SearchReplace from "./SearchReplace";
 import BlueprintEditor from "./BlueprintEditor";
 import { ModelPreview } from "./ModelEditor";
 import DimensionEditor, { newDimension } from "./DimensionEditor";
@@ -103,7 +105,35 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
     return view ? [{ t: "view", id: view }] : [];
   });
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem("anvil.tree") !== "0");
+  const [multi, setMulti] = useState<{ kind: "block" | "item"; ids: number[]; anchor: number } | null>(null);
+  useEffect(() => {
+    if (!multi) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !(e.target as HTMLElement)?.closest?.("input, textarea, select") && setMulti(null);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [multi]);
+  /** Klick im Baum: normal öffnen, Strg = einzeln dazu, Umschalt = Bereich */
+  const pickEntry = (kind: "block" | "item", i: number, e: React.MouseEvent) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (!ctrl && !e.shiftKey) {
+      setMulti(null);
+      setSel({ kind, index: i });
+      return;
+    }
+    e.preventDefault();
+    const base = multi && multi.kind === kind ? multi : sel?.kind === kind ? { kind, ids: [sel.index], anchor: sel.index } : { kind, ids: [] as number[], anchor: i };
+    if (e.shiftKey) {
+      const [a, b] = [Math.min(base.anchor, i), Math.max(base.anchor, i)];
+      const range = Array.from({ length: b - a + 1 }, (_, k) => a + k);
+      setMulti({ kind, ids: [...new Set([...(ctrl ? base.ids : []), ...range])], anchor: base.anchor });
+    } else {
+      const has = base.ids.includes(i);
+      const ids = has ? base.ids.filter((x) => x !== i) : [...base.ids, i];
+      setMulti({ kind, ids, anchor: i });
+    }
+  };
   const [quick, setQuick] = useState<string | null>(null);
+  const [searchInit, setSearchInit] = useState("");
   const [quickAt, setQuickAt] = useState(0);
   useEffect(() => {
     try {
@@ -124,6 +154,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
   const restored = useRef(false);
   const setSel = useCallback((s: Sel) => {
     setView(null);
+    setMulti(null);
     setSelRaw(s);
   }, []);
   const openView = useCallback((id: string) => {
@@ -209,6 +240,23 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
     if (content && saved) setDraft(project.id, content, saved);
   }, [content, saved, project.id]);
   useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ projectId: string; patch: Partial<Content> }>).detail;
+      const cur = getPresent(`content:${project.id}`) as Content | null | undefined;
+      if (d.projectId !== project.id || !cur) return;
+      contentHist.replace({ ...cur, ...d.patch });
+      setSaved((old) => {
+        try {
+          return JSON.stringify({ ...JSON.parse(old), ...d.patch });
+        } catch {
+          return old;
+        }
+      });
+    };
+    window.addEventListener("anvil:content-patch", on);
+    return () => window.removeEventListener("anvil:content-patch", on);
+  }, [project.id]);
+  useEffect(() => {
     if (!content || restored.current) return;
     restored.current = true;
     if (view) return;
@@ -223,6 +271,9 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
         e.preventDefault();
         setQuick("");
         setQuickAt(0);
+      } else if (ctrl && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openView("search");
       } else if (ctrl && e.shiftKey && e.key.toLowerCase() === "e") {
         e.preventDefault();
         setTreeOpen((o) => !o);
@@ -231,6 +282,11 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
     const tree = () => setTreeOpen((o) => !o);
     const qo = () => (setQuick(""), setQuickAt(0));
     const cr = () => setCreateGroup("all");
+    const sr = (e: Event) => {
+      setSearchInit(String((e as CustomEvent<string>).detail ?? ""));
+      openView("search");
+    };
+    window.addEventListener("anvil:search", sr);
     window.addEventListener("keydown", onKey);
     window.addEventListener("anvil:toggle-tree", tree);
     window.addEventListener("anvil:quick-open", qo);
@@ -240,6 +296,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
       window.removeEventListener("anvil:toggle-tree", tree);
       window.removeEventListener("anvil:quick-open", qo);
       window.removeEventListener("anvil:create", cr);
+      window.removeEventListener("anvil:search", sr);
     };
   }, []);
   useEffect(() => {
@@ -605,6 +662,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
 
   const docInfo = (d: Doc): { label: string; icon: React.ReactNode } | null => {
     if (d.t === "view") {
+      if (d.id === "search") return { label: t("Suchen & Ersetzen"), icon: <SearchIcon size={13} /> };
       const v = views.find((x) => x.id === d.id);
       return v ? { label: v.label, icon: v.icon } : null;
     }
@@ -778,6 +836,14 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
           </button>
         </div>
         <div className="content-list-scroll">
+          {multi && multi.ids.length > 1 && (
+            <div className="multi-bar">
+              <b className="grow">{t("{n} ausgewählt", { n: multi.ids.length })}</b>
+              <button className="icon-btn tiny" aria-label={t("Auswahl aufheben")} data-tip={t("Auswahl aufheben · Esc")} onClick={() => setMulti(null)}>
+                <CloseIcon size={12} />
+              </button>
+            </div>
+          )}
           <button className={sel || view ? "entry overview-entry" : "entry overview-entry active"} onClick={() => (setView(null), setSelRaw(null))} data-tour="tab-content">
             <span className="logic-icon">
               <GridIcon size={14} />
@@ -792,8 +858,8 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
               matches(b) ? (
                 <button
                   key={`b${i}`}
-                  className={!view && sel?.kind === "block" && sel.index === i ? "entry active" : "entry"}
-                  onClick={() => setSel({ kind: "block", index: i })}
+                  className={(multi && multi.ids.length > 1 ? multi.kind === "block" && multi.ids.includes(i) : !view && sel?.kind === "block" && sel.index === i) ? "entry active" : "entry"}
+                  onClick={(e) => pickEntry("block", i, e)}
                   {...contextMenu(() => entryMenu("block", i))}
                 >
                   {entryIcon("block", b.id, b.nameEn || b.nameDe || b.id)}
@@ -816,8 +882,8 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
               matches(it) ? (
                 <button
                   key={`i${i}`}
-                  className={!view && sel?.kind === "item" && sel.index === i ? "entry active" : "entry"}
-                  onClick={() => setSel({ kind: "item", index: i })}
+                  className={(multi && multi.ids.length > 1 ? multi.kind === "item" && multi.ids.includes(i) : !view && sel?.kind === "item" && sel.index === i) ? "entry active" : "entry"}
+                  onClick={(e) => pickEntry("item", i, e)}
                   {...contextMenu(() => entryMenu("item", i))}
                 >
                   {entryIcon("item", it.id, it.nameEn || it.nameDe || it.id)}
@@ -1041,7 +1107,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
           const kindLabel: Record<string, string> = { block: t("Blöcke"), item: t("Items"), mob: t("Kreaturen"), blueprint: t("Logik"), gui: t("Logik"), event: t("Logik"), brew: t("Brauen"), dimension: t("Welt"), structure: t("Welt") };
           const cur: Doc | null = view ? { t: "view", id: view } : sel ? { t: "sel", kind: sel.kind, index: sel.index } : null;
           const info = cur ? docInfo(cur) : null;
-          const group = cur ? (cur.t === "view" ? (views.find((v) => v.id === cur.id)?.group === "data" ? t("Daten") : t("Mod")) : kindLabel[cur.kind]) : null;
+          const group = cur ? (cur.t === "view" ? (cur.id === "search" ? null : views.find((v) => v.id === cur.id)?.group === "data" ? t("Daten") : t("Mod")) : kindLabel[cur.kind]) : null;
           return (
             <div className="doc-crumbs">
               {!treeOpen && (
@@ -1127,7 +1193,58 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
               </div>
             );
           })()}
-        {view && views.find((v) => v.id === view) ? (
+        {multi && multi.ids.length > 1 ? (
+          <div className="content-pane" key={`multi-${multi.kind}`}>
+            <MultiEdit
+              content={content}
+              kind={multi.kind}
+              indices={multi.ids}
+              projectName={project.name}
+              onClear={() => setMulti(null)}
+              onApply={(patch) => {
+                const key = multi.kind === "block" ? "blocks" : "items";
+                setContent((c) => (c ? { ...c, [key]: (c[key] as unknown as Record<string, unknown>[]).map((x, i) => (multi.ids.includes(i) ? { ...x, ...patch } : x)) } : c));
+                toast(t("Auf {n} Einträge angewendet.", { n: multi.ids.length }), "success");
+              }}
+              onDuplicate={() => {
+                const key = multi.kind === "block" ? "blocks" : "items";
+                const ids = new Set(allIds);
+                const list = content[key] as (BlockDef | ItemDef)[];
+                const copies = multi.ids.map((i) => {
+                  const src = list[i];
+                  let id = `${src.id}_copy`;
+                  let n = 2;
+                  while (ids.has(id)) id = `${src.id}_copy${n++}`;
+                  ids.add(id);
+                  return { ...structuredClone(src), id, nameEn: src.nameEn ? `${src.nameEn} (Copy)` : "" };
+                });
+                setContent((c) => (c ? { ...c, [key]: [...(c[key] as unknown[]), ...copies] } : c));
+                toast(t("{n} Kopien angelegt.", { n: copies.length }), "success");
+              }}
+              onDelete={async () => {
+                const key = multi.kind === "block" ? "blocks" : "items";
+                if (!(await confirmDialog(t("{n} Einträge entfernen?", { n: multi.ids.length }), t("Die erzeugten Dateien werden beim Speichern gelöscht, die Texturen bleiben erhalten."), t("Entfernen"), t("Abbrechen"), true))) return;
+                setContent((c) => (c ? { ...c, [key]: (c[key] as unknown[]).filter((_, i) => !multi.ids.includes(i)) } : c));
+                setMulti(null);
+                setSelRaw(null);
+              }}
+              onSearch={() => {
+                const list = (multi.kind === "block" ? content.blocks : content.items) as (BlockDef | ItemDef)[];
+                window.dispatchEvent(new CustomEvent("anvil:search", { detail: list[multi.ids[0]]?.id ?? "" }));
+              }}
+            />
+          </div>
+        ) : view === "search" ? (
+          <div className="content-pane" key="view-search">
+            <SearchReplace
+              project={project}
+              content={content}
+              setContent={(c) => setContent(c)}
+              initial={searchInit}
+              onOpen={(tg) => ("view" in tg ? openView(tg.view) : setSel({ kind: tg.kind, index: tg.index } as Sel))}
+            />
+          </div>
+        ) : view && views.find((v) => v.id === view) ? (
           <div className="content-pane" key={`view-${view}`}>
             {views.find((v) => v.id === view)!.render()}
           </div>
@@ -1296,6 +1413,9 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
                   onDe={(v) => (block ? updBlock({ nameDe: v }) : updItem({ nameDe: v }))}
                 />
                 <NamesField names={current.names ?? {}} onChange={(names) => (block ? updBlock({ names }) : updItem({ names }))} />
+                <Field label={t("Kreativ-Tab")} hint={t("Weitere Tabs legst du in den Mod-Einstellungen an")}>
+                  <TabSelect content={content} projectName={project.name} value={current.tab ?? ""} onChange={(tab) => (block ? updBlock({ tab }) : updItem({ tab }))} />
+                </Field>
 
                   {block && (
                     <>
@@ -1522,6 +1642,28 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
       </div>
       {createGroup && <CreateMenu group={createGroup} onPick={create} onClose={() => setCreateGroup(null)} />}
     </div>
+  );
+}
+
+/** Auswahl des Kreativ-Tabs für einen Block oder ein Item */
+export function TabSelect({ content, projectName, value, onChange, mixed }: { content: Content; projectName: string; value: string; onChange: (v: string) => void; mixed?: boolean }) {
+  const tabs = content.tabs ?? [];
+  const known = value === "" || value === "none" || tabs.some((x) => x.id === value);
+  return (
+    <select className="input" value={mixed ? "__mixed" : known ? value : ""} onChange={(e) => e.target.value !== "__mixed" && onChange(e.target.value)}>
+      {mixed && (
+        <option value="__mixed" disabled>
+          {t("verschieden")}
+        </option>
+      )}
+      <option value="">{content.tabName?.trim() || projectName} ({t("Haupt-Tab")})</option>
+      {tabs.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name || x.id}
+        </option>
+      ))}
+      <option value="none">{t("Nicht im Kreativ-Inventar")}</option>
+    </select>
   );
 }
 

@@ -133,6 +133,8 @@ export type Recipe = {
   cookingTime: number;
 };
 export type BlockDef = {
+  /** Kreativ-Tab: "" = Haupt-Tab, "none" = keiner, sonst ID eines zusätzlichen Tabs */
+  tab?: string;
   id: string;
   nameDe: string;
   nameEn: string;
@@ -184,6 +186,8 @@ export type OreDef = {
 export type ToolType = "sword" | "pickaxe" | "axe" | "shovel" | "hoe";
 export type ArmorSlot = "helmet" | "chestplate" | "leggings" | "boots";
 export type ItemDef = {
+  /** Kreativ-Tab: "" = Haupt-Tab, "none" = keiner, sonst ID eines zusätzlichen Tabs */
+  tab?: string;
   id: string;
   nameDe: string;
   nameEn: string;
@@ -245,6 +249,8 @@ export type Content = {
   generatedMobs: string[];
   tabIcon: string;
   tabName: string;
+  /** zusätzliche Kreativ-Tabs */
+  tabs?: CreativeTab[];
   /** zusätzliche Sprachen (Minecraft-Codes) */
   languages?: string[];
   /** Sprachcode → Schlüssel → Text */
@@ -359,7 +365,10 @@ export type ModSettings = {
   logo: string | null;
   tabName: string;
   tabIcon: string;
+  tabs: CreativeTab[];
 };
+/** Zusätzlicher Kreativ-Tab neben dem Haupt-Tab der Mod */
+export type CreativeTab = { id: string; name: string; icon: string };
 export const modSettingsApi = {
   get: (projectId: string) => invoke<ModSettings>("mod_settings_get", { projectId }),
   save: (projectId: string, settings: ModSettings) => invoke<void>("mod_settings_save", { projectId, settings }),

@@ -305,6 +305,7 @@ function Studio() {
         "separator",
         { label: t("Befehl oder Projekt suchen …"), shortcut: t("Strg K"), run: () => setPalette(true) },
         { label: t("Zu Inhalt springen …"), shortcut: t("Strg P"), disabled: !inWs, run: () => wsEvent("anvil:quick-open") },
+        { label: t("Suchen & Ersetzen …"), shortcut: t("Strg Umschalt F"), disabled: !inWs, run: () => wsEvent("anvil:search") },
         { label: t("Neuer Inhalt …"), shortcut: t("Strg N"), disabled: !inWs, run: () => wsEvent("anvil:create") },
       ],
     },

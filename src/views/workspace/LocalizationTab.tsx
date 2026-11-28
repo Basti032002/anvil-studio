@@ -102,7 +102,7 @@ export default function LocalizationTab({ project }: { project: Project }) {
   const tr = content.translations ?? {};
   /** Englischer Grundname direkt aus dem Inhalt (ohne Verzögerung, damit Tippen flüssig bleibt) */
   const baseEn = (e: LangEntry): string | undefined => {
-    if (e.kind === "tab") return content.tabName ?? e.en;
+    if (e.kind === "tab") return e.owner.startsWith("tab:") ? (content.tabs ?? []).find((x) => `tab:${x.id}` === e.owner)?.name || e.en : (content.tabName ?? e.en);
     const [type, id] = e.owner.split(":");
     if (e.shape) return undefined;
     const list = type === "block" ? content.blocks : type === "item" ? content.items : type === "mob" ? content.mobs : null;
@@ -128,7 +128,8 @@ export default function LocalizationTab({ project }: { project: Project }) {
   function setEn(e: LangEntry, v: string) {
     const [type, id] = e.owner.split(":");
     if (e.kind === "tab") {
-      setContent((c) => (c ? { ...c, tabName: v } : c));
+      if (e.owner.startsWith("tab:")) setContent((c) => (c ? { ...c, tabs: (c.tabs ?? []).map((x) => (`tab:${x.id}` === e.owner ? { ...x, name: v } : x)) } : c));
+      else setContent((c) => (c ? { ...c, tabName: v } : c));
       return;
     }
     if (!e.shape && (type === "block" || type === "item" || type === "mob")) {

@@ -46,9 +46,25 @@ impl Default for Recipe {
     }
 }
 
+/// Zusätzlicher Kreativ-Tab (neben dem Haupt-Tab der Mod)
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CreativeTab {
+    pub id: String,
+    pub name: String,
+    /// eigene Block-/Item-ID, leer = erster Eintrag im Tab
+    pub icon: String,
+}
+
+pub fn tab_id_ok(id: &str) -> bool {
+    !id.is_empty() && id != "anvil" && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BlockDef {
+    /// Kreativ-Tab: "" = Haupt-Tab, "none" = keiner, sonst ID eines zusätzlichen Tabs
+    pub tab: String,
     pub id: String,
     pub name_de: String,
     pub name_en: String,
@@ -211,6 +227,7 @@ impl Default for OreDef {
 impl Default for BlockDef {
     fn default() -> Self {
         Self {
+            tab: String::new(),
             id: String::new(),
             name_de: String::new(),
             name_en: String::new(),
@@ -241,6 +258,8 @@ impl Default for BlockDef {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ItemDef {
+    /// Kreativ-Tab: "" = Haupt-Tab, "none" = keiner, sonst ID eines zusätzlichen Tabs
+    pub tab: String,
     pub id: String,
     pub name_de: String,
     pub name_en: String,
@@ -283,6 +302,7 @@ pub struct ItemDef {
 impl Default for ItemDef {
     fn default() -> Self {
         Self {
+            tab: String::new(),
             id: String::new(),
             name_de: String::new(),
             name_en: String::new(),
@@ -385,6 +405,8 @@ pub struct Content {
     pub tab_icon: String,
     /// Name des Kreativ-Tabs (leer = Projektname)
     pub tab_name: String,
+    /// Zusätzliche Kreativ-Tabs
+    pub tabs: Vec<CreativeTab>,
     /// Zusätzliche Sprachen (Minecraft-Codes wie de_de, fr_fr, ja_jp) – en_us ist immer dabei
     pub languages: Vec<String>,
     /// Variablen (Variablen-Tab)
@@ -463,6 +485,7 @@ impl Default for Content {
             generated_mobs: vec![],
             tab_icon: String::new(),
             tab_name: String::new(),
+            tabs: vec![],
             languages: vec![],
             structures: vec![],
             generated_structures: vec![],
@@ -2222,6 +2245,20 @@ fn generate_java(p: &Project, c: &Content) -> String {
     let api = api(p);
     let mut fields = String::new();
     let mut tab = String::new();
+    // zusätzliche Kreativ-Tabs: ID → (Zeilen, erstes Element)
+    let mut extra_tabs: std::collections::BTreeMap<String, (String, String)> = std::collections::BTreeMap::new();
+    let known_tabs: Vec<String> = c.tabs.iter().filter(|t| tab_id_ok(&t.id)).map(|t| t.id.clone()).collect();
+    let push_tab = |main: &mut String, extra: &mut std::collections::BTreeMap<String, (String, String)>, which: &str, line: String, field: String| {
+        if which == "none" {
+            return;
+        }
+        if !which.is_empty() && known_tabs.iter().any(|t| t == which) {
+            let e = extra.entry(which.to_string()).or_insert_with(|| (String::new(), field));
+            e.0.push_str(&line);
+        } else {
+            main.push_str(&line);
+        }
+    };
     let up = |s: &str| s.to_uppercase();
     let lazy = api.lazy_props;
     let lz = move |e: String| if lazy { format!("() -> {e}") } else { e };
@@ -2272,7 +2309,7 @@ fn generate_java(p: &Project, c: &Content) -> String {
             "    public static final DeferredBlock<{ty}> {k} = {reg};\n    public static final DeferredItem<BlockItem> {k}_ITEM = ITEMS.registerSimpleBlockItem(\"{id}\", {k});\n\n",
             id = v.id
         ));
-        tab.push_str(&format!("                output.accept({k}_ITEM.get());\n"));
+        push_tab(&mut tab, &mut extra_tabs, &b.tab, format!("                output.accept({k}_ITEM.get());\n"), format!("{k}_ITEM"));
     }
 
     // Reparatur-Tags (data/<modid>/tags/item/repairs_<x>.json)
@@ -2389,7 +2426,7 @@ fn generate_java(p: &Project, c: &Content) -> String {
                 fields.push_str(&format!("    public static final DeferredItem<Item> {k} = ITEMS.registerSimpleItem(\"{id}\", {});\n\n", lz(props.clone()), id = i.id));
             }
         }
-        tab.push_str(&format!("                output.accept({k}.get());\n"));
+        push_tab(&mut tab, &mut extra_tabs, &i.tab, format!("                output.accept({k}.get());\n"), k.clone());
     }
 
     // Kreaturen
@@ -2476,6 +2513,22 @@ fn generate_java(p: &Project, c: &Content) -> String {
         ),
         None => String::new(),
     };
+    let mut tab_def = tab_def;
+    for t in c.tabs.iter().filter(|t| tab_id_ok(&t.id)) {
+        let Some((lines, first)) = extra_tabs.get(&t.id) else { continue };
+        let icon = if c.items.iter().any(|i| i.id == t.icon) {
+            t.icon.to_uppercase()
+        } else if all_variants(c).iter().any(|v| v.id == t.icon) {
+            format!("{}_ITEM", t.icon.to_uppercase())
+        } else {
+            first.clone()
+        };
+        tab_def.push_str(&format!(
+            "    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB_{up} = TABS.register(\"tab_{id}\", () -> CreativeModeTab.builder()\n            .title(Component.translatable(\"itemGroup.{modid}.{id}\"))\n            .icon(() -> {icon}.get().getDefaultInstance())\n            .displayItems((parameters, output) -> {{\n{lines}            }})\n            .build());\n\n",
+            up = t.id.to_uppercase(),
+            id = t.id
+        ));
+    }
 
     let mut imports = vec![
         "java.util.*",
@@ -2799,6 +2852,10 @@ pub fn lang_entries(p: &Project, c: &Content) -> Vec<LangEntry> {
     let mut out = vec![];
     let tab = if c.tab_name.trim().is_empty() { p.name.clone() } else { c.tab_name.trim().to_string() };
     out.push(LangEntry { key: format!("itemGroup.{modid}.anvil"), kind: "tab".into(), owner: "tab".into(), shape: String::new(), de: tab.clone(), en: tab, de_set: false, names: Default::default(), legacy: Default::default() });
+    for t in c.tabs.iter().filter(|t| tab_id_ok(&t.id)) {
+        let n = if t.name.trim().is_empty() { t.id.clone() } else { t.name.trim().to_string() };
+        out.push(LangEntry { key: format!("itemGroup.{modid}.{}", t.id), kind: "tab".into(), owner: format!("tab:{}", t.id), shape: String::new(), de: n.clone(), en: n, de_set: false, names: Default::default(), legacy: Default::default() });
+    }
     for v in all_variants(c) {
         let b = v.base;
         let (de, en) = (name_of(&b.name_de, &b.name_en, true), name_of(&b.name_de, &b.name_en, false));
@@ -4296,6 +4353,24 @@ mod tests {
             });
         }
         c.tab_icon = "ruby_sword".into();
+        // zusätzliche Kreativ-Tabs: einer mit Inhalten, einer leer (darf nicht erzeugt werden)
+        c.tabs = vec![
+            CreativeTab { id: "gems".into(), name: "Gems".into(), icon: "ruby".into() },
+            CreativeTab { id: "leer".into(), name: "Empty".into(), icon: String::new() },
+            CreativeTab { id: "werkzeuge".into(), name: "Tools".into(), icon: String::new() },
+        ];
+        if let Some(i) = c.items.iter_mut().find(|i| i.id == "ruby") {
+            i.tab = "gems".into();
+        }
+        if let Some(i) = c.items.iter_mut().find(|i| i.id == "ruby_sword") {
+            i.tab = "werkzeuge".into();
+        }
+        if let Some(b) = c.blocks.get_mut(0) {
+            b.tab = "gems".into();
+        }
+        if let Some(b) = c.blocks.get_mut(1) {
+            b.tab = "none".into();
+        }
         // Redstone, Lager, Rezeptarten, Brauen, Ereignisse, weitere Sprachen
         c.blocks[0].shapes.extend(["button".to_string(), "pressure_plate".to_string()]);
         c.blocks[0].names.insert("fr".into(), "Cristal".into());

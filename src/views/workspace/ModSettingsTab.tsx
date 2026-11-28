@@ -7,7 +7,7 @@ import { confirmDialog, showDialog } from "../../components/Overlay";
 import { useRunning } from "../../store";
 import { OwnEntry } from "../../components/ItemPicker";
 import McIcon from "../../components/McIcon";
-import { ImageIcon, InfoIcon, SaveIcon, SwapIcon, TagIcon, TrashIcon, UploadIcon, UserIcon } from "../../icons";
+import { ImageIcon, InfoIcon, PlusIcon, SaveIcon, SwapIcon, TagIcon, TrashIcon, UploadIcon, UserIcon } from "../../icons";
 import { toast } from "../../state";
 import { Field } from "./ContentForms";
 import { shapeIcon, variantIds } from "./contentDefaults";
@@ -63,6 +63,8 @@ export default function ModSettingsTab({ project, onSaved }: { project: Project;
       const fresh = await modSettingsApi.get(project.id);
       sHist.replace(fresh);
       setSaved(JSON.stringify(fresh));
+      // offenen Inhalte-Editor angleichen, damit er die Tabs beim nächsten Speichern nicht überschreibt
+      window.dispatchEvent(new CustomEvent("anvil:content-patch", { detail: { projectId: project.id, patch: { tabName: fresh.tabName, tabIcon: fresh.tabIcon, tabs: fresh.tabs } } }));
       toast(t("Mod-Einstellungen gespeichert."), "success");
       onSaved?.();
     } catch (e) {
@@ -188,6 +190,67 @@ export default function ModSettingsTab({ project, onSaved }: { project: Project;
               </div>
             </div>
           </div>
+
+          <div className="panel">
+            <div className="sub-head">
+              <span className="sub-icon">
+                <TagIcon size={16} />
+              </span>
+              <div className="grow">
+                <div className="panel-title-lg">{t("Weitere Kreativ-Tabs")}</div>
+                <div className="muted small">{t("Bei jedem Block und Item wählst du, in welchem Tab es erscheint.")}</div>
+              </div>
+            </div>
+            <div className="ctab-list">
+              {(s.tabs ?? []).map((tb, i) => {
+                const setTab = (patch: Partial<typeof tb>) => set({ tabs: (s.tabs ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+                const ic = own.find((o) => o.id === tb.icon);
+                const dup = (s.tabs ?? []).some((x, j) => j !== i && x.id === tb.id);
+                return (
+                  <div key={i} className="ctab-row">
+                    <span className="ctab-icon">
+                      {ic ? (
+                        <McIcon icon={ic.kind === "block" ? shapeIcon(ic.shape ?? "block", `own:${ic.id}`) : { kind: "flat", tex: `own:${ic.id}` }} textures={ic.texture ? { [`own:${ic.id}`]: ic.texture } : undefined} size={26} fallback={ic.name} />
+                      ) : (
+                        <TagIcon size={15} />
+                      )}
+                    </span>
+                    <div className="ctab-fields">
+                      <input
+                        className="input"
+                        value={tb.name}
+                        placeholder={t("Name des Tabs")}
+                        aria-label={t("Name des Tabs")}
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          const auto = tb.id === "" || tb.id === slug(tb.name);
+                          setTab(auto ? { name, id: slug(name) } : { name });
+                        }}
+                      />
+                      <div className="row gap-6">
+                        <input className={dup || !/^[a-z0-9_]+$/.test(tb.id) || tb.id === "anvil" ? "input mono small error" : "input mono small"} value={tb.id} aria-label={t("ID")} onChange={(e) => setTab({ id: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") })} />
+                        <select className="input small" value={tb.icon} aria-label={t("Symbol")} onChange={(e) => setTab({ icon: e.target.value })}>
+                          <option value="">{t("Symbol: automatisch")}</option>
+                          {own.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <button className="icon-btn" aria-label={t("Entfernen")} data-tip={t("Entfernen")} onClick={() => set({ tabs: (s.tabs ?? []).filter((_, j) => j !== i) })}>
+                      <TrashIcon size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+              <button className="btn small" onClick={() => set({ tabs: [...(s.tabs ?? []), { id: `tab_${(s.tabs ?? []).length + 1}`, name: "", icon: "" }] })}>
+                <PlusIcon size={13} /> {t("Kreativ-Tab hinzufügen")}
+              </button>
+              {(s.tabs ?? []).length > 0 && <span className="muted small">{t("Ein Tab ohne Inhalte erscheint im Spiel nicht.")}</span>}
+            </div>
+          </div>
         </div>
       </div>
       <div className="ms-footer">
@@ -276,3 +339,13 @@ function VersionPanel({ project, onChanged }: { project: Project; onChanged?: ()
     </div>
   );
 }
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
