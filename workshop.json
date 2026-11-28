@@ -5,6 +5,7 @@
     "blueprints",
     "dimensions",
     "events",
+    "hotreload",
     "models",
     "nodes",
     "plugins"
