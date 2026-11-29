@@ -9,5 +9,11 @@
     "models",
     "nodes",
     "plugins"
-  ]
+  ],
+  "defaultChannel": "beta",
+  "feedbackChannels": [
+    "beta",
+    "dev"
+  ],
+  "crashReports": "ask"
 }
