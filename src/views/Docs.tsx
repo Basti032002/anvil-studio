@@ -1,3 +1,4 @@
+import { FeedbackButton } from "../components/Feedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocMarkdown, { headingId, outline } from "../docs/DocMarkdown";
 import { anchorLabel, PageEditor } from "../docs/DocsAdmin";
@@ -182,6 +183,7 @@ export default function Docs({ target }: { target: DocTarget | null }) {
                 <div className="docs-title-row">
                   <h1>{page.title}</h1>
                   <span className="grow" />
+                  <FeedbackButton area={`${t("Dokumentation")} › ${page.title}`} />
                   {admin && (
                     <button className="btn ghost small" onClick={() => setEditing("edit")}>
                       <PencilIcon size={12} /> {t("Seite bearbeiten")}

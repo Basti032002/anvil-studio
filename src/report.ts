@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 
 /** „Problem melden“ – wird vom Server als GitHub-Issue im privaten Repo angelegt */
-export type ReportKind = "manual" | "app_crash" | "mc_crash" | "build" | "problem";
+export type ReportKind = "manual" | "app_crash" | "mc_crash" | "build" | "problem" | "feedback";
+export type ReportExtra = { area?: string; feedbackType?: "bug" | "wish" | "praise" | "question"; screenshot?: string };
 export type ReportRequest = {
   kind: ReportKind;
   title?: string;
@@ -38,8 +39,8 @@ export const useReportRequest = () =>
 
 export const reportApi = {
   collect: (projectId: string | null, minecraft: boolean, since: number | null) => invoke<Collected>("report_collect", { projectId, minecraft, since }),
-  send: (kind: ReportKind, title: string, description: string, system: [string, string][], logs: { name: string; text: string }[]) =>
-    invoke<{ issue?: number; stored?: boolean }>("report_send", { kind, title, description, system, logs }),
+  send: (kind: ReportKind, title: string, description: string, system: [string, string][], logs: { name: string; text: string }[], extra?: ReportExtra) =>
+    invoke<{ issue?: number; stored?: boolean }>("report_send", { kind, title, description, system, logs, extra: extra ?? null }),
   pendingCrash: () => invoke<string | null>("report_pending_crash"),
   dismissCrash: () => invoke<void>("report_dismiss_crash"),
   mcCrashed: (projectId: string, since: number) => invoke<boolean>("report_mc_crashed", { projectId, since }),
@@ -58,4 +59,10 @@ export function offerCrashReport(projectId: string, task: string, startedAt: num
     });
   if (isRun) reportApi.mcCrashed(projectId, startedAt).then(go, () => go(false));
   else go(false);
+}
+
+/** Absturz von Anvil Studio ohne Rückfrage melden (Einstellung „Immer automatisch“) */
+export async function sendCrashSilently(title?: string) {
+  const c = await reportApi.collect(null, false, null);
+  await reportApi.send("app_crash", title || "Absturz Anvil Studio", "", c.system, c.logs);
 }

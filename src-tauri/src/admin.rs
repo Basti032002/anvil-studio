@@ -762,6 +762,22 @@ pub async fn admin_set_workshop_config(app: tauri::AppHandle, enabled: bool, url
     Ok(cfg)
 }
 
+/// Release-Einstellungen: Standard-Kanal, Feedback-Knopf, Absturzberichte
+#[tauri::command]
+pub async fn admin_set_release_config(app: tauri::AppHandle, default_channel: String, feedback_channels: Vec<String>, crash_reports: String) -> Result<crate::workshop::RemoteConfig, String> {
+    require_admin().await?;
+    let mut cfg = admin_workshop_config().await?;
+    cfg.default_channel = if matches!(default_channel.as_str(), "stable" | "beta") { default_channel } else { String::new() };
+    let mut fc: Vec<String> = feedback_channels.into_iter().filter(|x| matches!(x.as_str(), "stable" | "beta" | "dev")).collect();
+    fc.sort();
+    fc.dedup();
+    cfg.feedback_channels = fc;
+    cfg.crash_reports = if matches!(crash_reports.as_str(), "ask" | "always" | "off") { crash_reports } else { "ask".into() };
+    let msg = format!("Release: Kanal {} · Feedback {} · Absturzberichte {}", if cfg.default_channel.is_empty() { "–" } else { &cfg.default_channel }, cfg.feedback_channels.join("+"), cfg.crash_reports);
+    write_remote_config(&app, &cfg, msg).await?;
+    Ok(cfg)
+}
+
 /// „Beta“-Plaketten festlegen – erscheinen bei allen Nutzern
 #[tauri::command]
 pub async fn admin_set_beta(app: tauri::AppHandle, beta: Vec<String>) -> Result<crate::workshop::RemoteConfig, String> {

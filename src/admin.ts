@@ -51,7 +51,8 @@ export const adminApi = {
   updateNotes: (repo: string, id: number, body: string) => invoke<void>("admin_update_notes", { repo, id, body }),
   deleteRelease: (repo: string, id: number, tag: string) => invoke<void>("admin_delete_release", { repo, id, tag }),
   rerun: (runId: number) => invoke<void>("admin_rerun", { runId }),
-  workshopConfig: () => invoke<{ enabled: boolean; url: string; beta?: string[] }>("admin_workshop_config"),
+  workshopConfig: () => invoke<{ enabled: boolean; url: string; beta?: string[]; defaultChannel?: string; feedbackChannels?: string[]; crashReports?: string }>("admin_workshop_config"),
+  setReleaseConfig: (defaultChannel: string, feedbackChannels: string[], crashReports: string) => invoke<{ defaultChannel: string; feedbackChannels: string[]; crashReports: string }>("admin_set_release_config", { defaultChannel, feedbackChannels, crashReports }),
   setWorkshopConfig: (enabled: boolean, url: string) => invoke<{ enabled: boolean; url: string; beta: string[] }>("admin_set_workshop_config", { enabled, url }),
   setBeta: (beta: string[]) => invoke<{ enabled: boolean; url: string; beta: string[] }>("admin_set_beta", { beta }),
 };

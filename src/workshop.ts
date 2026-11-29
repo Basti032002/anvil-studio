@@ -121,6 +121,9 @@ export const wsApi = {
   adminSettings: (settings?: WsSettings) => invoke<WsSettings>("ws_admin_settings", { settings: settings ?? null }),
   docsGet: () => invoke<{ pages: Record<string, unknown>[]; tips: Record<string, Record<string, unknown>> }>("ws_docs_get"),
   adminDocsPage: (id: string, page: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_page", { id, page }),
+  adminAppReports: (status: string, group = true) => invoke<ReportList>("ws_admin_app_reports", { status, group }),
+  adminAppReport: (id: number) => invoke<ReportDetail>("ws_admin_app_report", { id }),
+  adminAppReportStatus: (id: number, status: ReportStatus, all = true) => invoke<{ changed: number }>("ws_admin_app_report_status", { id, status, all }),
   adminDocsImage: (data: string) => invoke<unknown>("ws_admin_docs_image", { data }),
   adminDocsTip: (anchor: string, tip: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_tip", { anchor, tip }),
   play: (item: WsItem) => invoke<void>("play_mod", { req: { itemId: item.id, title: item.title, mcVersion: item.mcVersion, modVersion: item.modVersion || String(item.updatedAt) } }),
@@ -189,3 +192,8 @@ export function youtubeEmbed(url: string): string | null {
   const m = url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([A-Za-z0-9_-]{6,})/);
   return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0` : null;
 }
+
+export type ReportStatus = "open" | "progress" | "done";
+export type ReportRow = { id: number; kind: string; title: string; area: string; feedbackType: string; version: string; channel: string; status: ReportStatus; reporter: string; issue: number; createdAt: number; count: number; reporters: string[] };
+export type ReportList = { reports: ReportRow[]; counts: { status: Record<string, number>; kind: Record<string, number>; area: Record<string, number>; channel: Record<string, number> }; kinds: Record<string, string>; feedback: Record<string, string> };
+export type ReportDetail = ReportRow & { issueUrl: string; description: string; system: Record<string, string>; logs: { name: string; text: string }[]; screenshot: string; body: string; same: { id: number; reporter: string; version: string; createdAt: number }[] };

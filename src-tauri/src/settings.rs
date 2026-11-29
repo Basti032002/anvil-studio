@@ -43,6 +43,22 @@ pub struct Settings {
     /// (Installation von vor der Tour), gilt sie als erledigt – nur der allererste Start zeigt sie.
     #[serde(default = "yes")]
     pub tour_done: bool,
+    /// Kanal noch nie selbst gewählt → folgt dem zentralen Standard-Kanal
+    #[serde(default = "yes")]
+    pub channel_auto: bool,
+    /// Absturzberichte: "" = zentraler Standard, "ask" | "always" | "off"
+    pub crash_reports: String,
+    /// Zentral: Standard-Kanal für neue Installationen ("" | "stable" | "beta")
+    pub central_channel: String,
+    /// Zentral: in welchen Kanälen der Feedback-Knopf erscheint
+    #[serde(default = "feedback_default")]
+    pub feedback_channels: Vec<String>,
+    /// Zentral: Standard für Absturzberichte
+    pub central_crash: String,
+}
+
+fn feedback_default() -> Vec<String> {
+    vec!["beta".into(), "dev".into()]
 }
 
 fn yes() -> bool {
@@ -69,6 +85,11 @@ impl Default for Settings {
             start_page: "projects".into(),
             play_memory_mb: 4096,
             tour_done: false,
+            channel_auto: true,
+            crash_reports: String::new(),
+            central_channel: String::new(),
+            feedback_channels: feedback_default(),
+            central_crash: "ask".into(),
         }
     }
 }
@@ -117,7 +138,22 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, Str
     let stored = load(&app);
     s.workshop_url = stored.workshop_url;
     s.workshop_enabled = stored.workshop_enabled;
-    s.beta_features = stored.beta_features;
+    s.beta_features = stored.beta_features.clone();
+    s.central_channel = stored.central_channel.clone();
+    s.feedback_channels = stored.feedback_channels.clone();
+    s.central_crash = stored.central_crash.clone();
+    // Kanal: Die Oberfläche setzt channelAuto=false, wenn jemand selbst wählt. Steht er noch
+    // auf automatisch, gilt der gespeicherte (ggf. zentral gesetzte) Kanal – so überschreibt
+    // ein veralteter Stand der Oberfläche den zentralen Standard nicht.
+    if s.channel_auto || !stored.channel_auto && s.update_channel == stored.update_channel {
+        s.channel_auto = stored.channel_auto && s.channel_auto;
+        if s.channel_auto {
+            s.update_channel = stored.update_channel.clone();
+        }
+    }
+    if !matches!(s.crash_reports.as_str(), "" | "ask" | "always" | "off") {
+        s.crash_reports = String::new();
+    }
     s.include_prerelease = s.update_channel != "stable";
     if !matches!(s.update_check.as_str(), "startup" | "daily" | "weekly" | "manual") {
         s.update_check = "startup".into();
@@ -140,17 +176,25 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, Str
 }
 
 /// Zentrale Workshop-Einstellung übernehmen. true = etwas hat sich geändert.
-pub fn set_workshop(app: &AppHandle, url: &str, enabled: bool, beta: &[String]) -> Result<bool, String> {
+pub fn set_remote(app: &AppHandle, c: &crate::workshop::RemoteConfig) -> Result<bool, String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load(app);
-    let url = url.trim().trim_end_matches('/').to_string();
-    let url = if url.is_empty() { DEFAULT_WORKSHOP.to_string() } else { url };
-    if s.workshop_url == url && s.workshop_enabled == enabled && s.beta_features == beta {
+    let before = serde_json::to_string(&s).map_err(err)?;
+    let url = c.url.trim().trim_end_matches('/').to_string();
+    s.workshop_url = if url.is_empty() { DEFAULT_WORKSHOP.to_string() } else { url };
+    s.workshop_enabled = c.enabled;
+    s.beta_features = crate::workshop::clean_beta(&c.beta);
+    s.central_channel = if matches!(c.default_channel.as_str(), "stable" | "beta") { c.default_channel.clone() } else { String::new() };
+    s.feedback_channels = c.feedback_channels.iter().filter(|x| matches!(x.as_str(), "stable" | "beta" | "dev")).cloned().collect();
+    s.central_crash = if matches!(c.crash_reports.as_str(), "ask" | "always" | "off") { c.crash_reports.clone() } else { "ask".into() };
+    // Neue Installationen / nie selbst gewählt: zentralen Standard-Kanal übernehmen (Dev bleibt Dev)
+    if s.channel_auto && !s.central_channel.is_empty() && s.update_channel != "dev" {
+        s.update_channel = s.central_channel.clone();
+        s.include_prerelease = s.update_channel != "stable";
+    }
+    if serde_json::to_string(&s).map_err(err)? == before {
         return Ok(false);
     }
-    s.workshop_url = url;
-    s.workshop_enabled = enabled;
-    s.beta_features = beta.to_vec();
     let file = data_dir(app)?.join("settings.json");
     let tmp = file.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&s).map_err(err)?).map_err(err)?;

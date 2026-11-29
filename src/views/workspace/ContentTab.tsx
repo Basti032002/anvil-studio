@@ -1,3 +1,4 @@
+import { FeedbackButton } from "../../components/Feedback";
 import { setShell } from "../../shell";
 import { DocScope } from "../../docs/Help";
 import { getDraft, setDraft } from "./draft";
@@ -1137,6 +1138,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
                 </>
               )}
               <span className="grow" />
+              <FeedbackButton projectId={project.id} area={[FEEDBACK_AREA()[view ?? sel?.kind ?? ""] ?? group ?? t("Projekt-Übersicht"), info?.label].filter(Boolean).join(" › ")} />
               <button className="doc-crumb muted" onClick={() => (setQuick(""), setQuickAt(0))} data-tip={t("Zu Inhalt springen")}>
                 <SearchIcon size={11} /> {t("Springen")} <kbd>{t("Strg P")}</kbd>
               </button>
@@ -1918,3 +1920,25 @@ function ContentOverview({
     </div>
   );
 }
+
+/** Bereichsnamen für Feedback-Meldungen */
+const FEEDBACK_AREA = (): Record<string, string> => ({
+  block: t("Block-Editor"),
+  item: t("Item-Editor"),
+  mob: t("Kreaturen"),
+  dimension: t("Dimensionen"),
+  structure: t("Strukturen"),
+  blueprint: t("Blueprint-Editor"),
+  gui: t("Oberflächen-Editor"),
+  brew: t("Brauen"),
+  textures: t("Texturen"),
+  vars: t("Variablen"),
+  tags: t("Tags"),
+  loc: t("Sprachen"),
+  plugins: t("Plugins"),
+  mods: t("Mods & Bibliotheken"),
+  settings: t("Mod-Einstellungen"),
+  code: t("Code"),
+  export: t("Export"),
+  search: t("Suchen & Ersetzen"),
+});

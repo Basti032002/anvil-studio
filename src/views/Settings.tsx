@@ -276,11 +276,28 @@ function UpdatesSection({ onAccount }: { onAccount: () => void }) {
           <Segmented
             label={t("Update-Kanal")}
             value={s.updateChannel}
-            onChange={(v) => updateSettings({ updateChannel: v })}
+            onChange={(v) => updateSettings({ updateChannel: v, channelAuto: false })}
             options={[
               { value: "stable", label: t("Stabil") },
               { value: "beta", label: t("Beta") },
               { value: "dev", label: t("Dev"), disabled: !tester, title: tester ? undefined : t("Nur für angemeldete Tester") },
+            ]}
+          />
+        </Row>
+        {s.channelAuto && s.centralChannel && (
+          <div className="setting-row hint">
+            <div className="muted small">{t("Der Kanal folgt automatisch der Vorgabe des Anvil-Studio-Teams, bis du selbst einen wählst.")}</div>
+          </div>
+        )}
+        <Row title={t("Absturzberichte")} desc={t("Stürzt Anvil Studio ab, wird beim nächsten Start ein Bericht mit Fehlermeldung, Version und System geschickt – keine Projekte.")}>
+          <Segmented
+            label={t("Absturzberichte")}
+            value={(s.crashReports || s.centralCrash || "ask") as "ask" | "always" | "off"}
+            onChange={(v) => updateSettings({ crashReports: v })}
+            options={[
+              { value: "ask", label: t("Nachfragen") },
+              { value: "always", label: t("Immer automatisch") },
+              { value: "off", label: t("Aus") },
             ]}
           />
         </Row>

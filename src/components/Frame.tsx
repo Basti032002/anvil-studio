@@ -31,6 +31,7 @@ import {
   WorkshopIcon,
 } from "../icons";
 import { openReport } from "../report";
+import { FeedbackButton } from "./Feedback";
 import { openArea, setShell, useShell } from "../shell";
 import { useAppVersion, useUpdate } from "../state";
 import { useAllRunning, useLastBuild, useRunning } from "../store";
@@ -308,6 +309,9 @@ export function HomeNav({ nav, onNav, showAdmin, onPlugins, accountName, isAdmin
             {i.key === "settings" && settingsBadge && <span className="homenav-badge" />}
           </button>
         ))}
+      </div>
+      <div className="homenav-fb">
+        <FeedbackButton area={items.find((i) => i.key === nav)?.label ?? (nav === "new" ? t("Neues Projekt") : t("Startseite"))} />
       </div>
       <button className="homenav-account" onClick={() => onNav("settings")}>
         <UserIcon size={14} />

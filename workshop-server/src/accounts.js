@@ -258,8 +258,27 @@ export function registerAccountRoutes(app, db, fail) {
     issue_number INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
   )`);
+  // Neuere Spalten (Meldungen-Übersicht im Entwicklerbereich)
+  const cols = new Set(db.prepare("PRAGMA table_info(reports_app)").all().map((c) => c.name));
+  for (const [c, def] of [
+    ["area", "TEXT NOT NULL DEFAULT ''"],
+    ["feedback_type", "TEXT NOT NULL DEFAULT ''"],
+    ["version", "TEXT NOT NULL DEFAULT ''"],
+    ["channel", "TEXT NOT NULL DEFAULT ''"],
+    ["status", "TEXT NOT NULL DEFAULT 'open'"],
+    ["fingerprint", "TEXT NOT NULL DEFAULT ''"],
+    ["reporter", "TEXT NOT NULL DEFAULT ''"],
+    ["description", "TEXT NOT NULL DEFAULT ''"],
+    ["system", "TEXT NOT NULL DEFAULT '{}'"],
+    ["logs", "TEXT NOT NULL DEFAULT '[]'"],
+    ["screenshot", "TEXT NOT NULL DEFAULT ''"],
+  ])
+    if (!cols.has(c)) db.exec(`ALTER TABLE reports_app ADD COLUMN ${c} ${def}`);
+  db.exec("CREATE INDEX IF NOT EXISTS reports_app_fp ON reports_app(fingerprint)");
   const reportLimit = limiter(10, 60 * 60);
-  const KINDS = { manual: "Meldung", app_crash: "Absturz Anvil Studio", mc_crash: "Absturz Minecraft", build: "Bauen fehlgeschlagen", problem: "Problem" };
+  const KINDS = { manual: "Meldung", app_crash: "Absturz Anvil Studio", mc_crash: "Absturz Minecraft", build: "Bauen fehlgeschlagen", problem: "Problem", feedback: "Feedback" };
+  const FB = { bug: "Fehler", wish: "Wunsch", praise: "Lob", question: "Frage" };
+  const norm = (s) => String(s).toLowerCase().replace(/[0-9a-f]{8,}/g, "#").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 200);
   const FENCE = "````";
   const fence = (s) => `${FENCE}\n${String(s).split(FENCE).join("'''")}\n${FENCE}`;
   const clip = (s, n) => (s.length > n ? "… (gekürzt)\n" + s.slice(s.length - n) : s);
@@ -274,7 +293,15 @@ export function registerAccountRoutes(app, db, fail) {
     const description = String(b.description || "").slice(0, 8000);
     const system = b.system && typeof b.system === "object" ? b.system : {};
     const logs = Array.isArray(b.logs) ? b.logs.slice(0, 4) : [];
-    let body = `**Art:** ${KINDS[kind]}\n**Von:** ${acc.name ? acc.name + " · " : ""}${acc.email}\n\n`;
+    const area = String(b.area || "").slice(0, 120);
+    const fbType = FB[b.feedbackType] ? b.feedbackType : "";
+    const version = String(b.version || "").slice(0, 40);
+    const channel = ["stable", "beta", "dev"].includes(b.channel) ? b.channel : "";
+    const shot = typeof b.screenshot === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(b.screenshot) && b.screenshot.length < 3_000_000 ? b.screenshot : "";
+    // Gleiche Meldungen zusammenfassen: Abstürze nach der ersten Fehlerzeile, sonst nach dem Titel
+    const firstLine = String(logs[0]?.text || description).split("\n").find((l) => /exception|error|panic|fehler/i.test(l)) || "";
+    const fingerprint = [kind, area, kind.endsWith("crash") || kind === "build" ? norm(firstLine) : norm(title)].join("|");
+    let body = `**Art:** ${KINDS[kind]}${fbType ? " · " + FB[fbType] : ""}\n**Von:** ${acc.name ? acc.name + " · " : ""}${acc.email}\n${area ? `**Bereich:** ${area}\n` : ""}${version ? `**Version:** ${version}${channel ? " · " + channel : ""}\n` : ""}\n`;
     if (description.trim()) body += `### Beschreibung\n${description}\n\n`;
     const rows = Object.entries(system)
       .slice(0, 20)
@@ -286,7 +313,11 @@ export function registerAccountRoutes(app, db, fail) {
       const name = String(l?.name || "Log").slice(0, 80);
       body += `<details><summary>${name}</summary>\n\n${fence(clip(String(l?.text || ""), room - 200))}\n\n</details>\n\n`;
     }
-    const info = db.prepare("INSERT INTO reports_app(account_id, kind, title, body, created_at) VALUES(?, ?, ?, ?, ?)").run(acc.id, kind, title, body, now());
+    const sysObj = Object.fromEntries(Object.entries(system).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), String(v).slice(0, 200)]));
+    const logList = logs.map((l) => ({ name: String(l?.name || "Log").slice(0, 80), text: clip(String(l?.text || ""), 200000) }));
+    const info = db
+      .prepare("INSERT INTO reports_app(account_id, kind, title, body, created_at, area, feedback_type, version, channel, fingerprint, reporter, description, system, logs, screenshot) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(acc.id, kind, title, body, now(), area, fbType, version, channel, fingerprint, acc.name || acc.email.split("@")[0], description, JSON.stringify(sysObj), JSON.stringify(logList), shot);
     const id = Number(info.lastInsertRowid);
     const repo = process.env.GITHUB_ISSUES_REPO;
     const token = process.env.GITHUB_ISSUES_TOKEN;
@@ -297,7 +328,7 @@ export function registerAccountRoutes(app, db, fail) {
     const r = await fetch(`https://api.github.com/repos/${repo}/issues`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "anvil-workshop" },
-      body: JSON.stringify({ title: `[${KINDS[kind]}] ${title}`, body }),
+      body: JSON.stringify({ title: `[${KINDS[kind]}${fbType ? " · " + FB[fbType] : ""}] ${title}`, body }),
       signal: AbortSignal.timeout(20000),
     }).catch((e) => {
       app.log.error(e, "GitHub nicht erreichbar");
@@ -313,5 +344,5 @@ export function registerAccountRoutes(app, db, fail) {
   });
 
   // Für Admin-Statistik
-  return { count: () => db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE verified = 1").get().n };
+  return { count: () => db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE verified = 1").get().n, KINDS, FB };
 }

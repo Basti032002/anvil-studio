@@ -27,7 +27,7 @@ function createStore<T>(initial: T) {
 
 // ---- Einstellungen ------------------------------------------------------
 
-const settingsStore = createStore<Settings | null>(null);
+export const settingsStore = createStore<Settings | null>(null);
 export const useSettings = settingsStore.use;
 export const getSettings = settingsStore.get;
 
@@ -59,9 +59,12 @@ darkQuery.addEventListener("change", () => {
 });
 
 // Zentrale Workshop-Einstellung hat sich geändert (kommt vom Hintergrund-Abgleich)
-listen<{ enabled: boolean; url: string; beta?: string[] }>("workshop-config", (e) => {
-  const s = settingsStore.get();
-  if (s) settingsStore.set({ ...s, workshopEnabled: e.payload.enabled, workshopUrl: e.payload.url, betaFeatures: e.payload.beta ?? [] });
+listen<{ enabled: boolean; url: string; beta?: string[] }>("workshop-config", () => {
+  // Kanal, Feedback-Knopf, Absturzberichte und Workshop können sich geändert haben → neu laden
+  settingsApi
+    .get()
+    .then((s) => settingsStore.set(s))
+    .catch(() => {});
   import("./workshop").then((m) => m.refreshWorkshop()).catch(() => {});
 }).catch(() => {});
 

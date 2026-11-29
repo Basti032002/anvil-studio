@@ -93,6 +93,14 @@ export type Settings = {
   tourDone: boolean;
   startPage: "workshop" | "projects";
   playMemoryMb: number;
+  /** Kanal noch nie selbst gewählt → folgt dem zentralen Standard */
+  channelAuto: boolean;
+  /** "" = zentraler Standard */
+  crashReports: "" | "ask" | "always" | "off";
+  /** zentral festgelegt */
+  centralChannel: "" | "stable" | "beta";
+  feedbackChannels: UpdateChannel[];
+  centralCrash: "ask" | "always" | "off";
 };
 
 export type UpdateInfo = {

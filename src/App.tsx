@@ -4,7 +4,7 @@ import { Tour } from "./components/Tour";
 import AuthGate from "./components/AuthGate";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ReportDialog from "./components/ReportDialog";
-import { openReport, reportApi } from "./report";
+import { openReport, reportApi, sendCrashSilently } from "./report";
 import PluginManager, { installPluginFile, openPluginManager } from "./components/PluginManager";
 import { pluginCommands, refreshPlugins, runPluginCommand, usePlugins } from "./plugins";
 import { whenTourIdle } from "./components/Tour";
@@ -21,7 +21,7 @@ import { HomeNav, ProjectBar, StatusBar, TitleBar } from "./components/Frame";
 import { pluginEditors } from "./plugins";
 import CommandPalette, { Command } from "./components/CommandPalette";
 import { WorkshopIcon, BookIcon, CubeIcon, GearIcon, GridIcon, HammerIcon, PlayIcon, PlusIcon, RefreshIcon, RocketIcon, ShieldIcon, AlertIcon, PuzzleIcon, StopIcon } from "./icons";
-import { checkForUpdate, toast, useSettings, useUpdate } from "./state";
+import { checkForUpdate, settingsStore, toast, useSettings, useUpdate } from "./state";
 import Admin from "./views/Admin";
 import NewProject from "./views/NewProject";
 import ProjectList from "./views/ProjectList";
@@ -127,7 +127,18 @@ function Studio() {
     whenTourIdle(() =>
       reportApi
         .pendingCrash()
-        .then((c) => c && openReport({ kind: "app_crash", ask: "app_crash", title: c.split("\n").find((l) => l.startsWith("panicked") || l.includes("panicked"))?.slice(0, 100) }))
+        .then((c) => {
+          if (!c) return;
+          const title = c.split("\n").find((l) => l.includes("panicked"))?.slice(0, 100);
+          const s = settingsStore.get();
+          const mode = s?.crashReports || s?.centralCrash || "ask";
+          if (mode === "off") return reportApi.dismissCrash();
+          if (mode === "always")
+            return sendCrashSilently(title)
+              .then(() => toast(t("Anvil Studio war abgestürzt – der Bericht wurde automatisch gesendet. Danke!"), "info"))
+              .catch(() => openReport({ kind: "app_crash", ask: "app_crash", title }));
+          openReport({ kind: "app_crash", ask: "app_crash", title });
+        })
         .catch(() => {}),
     );
   }, []);

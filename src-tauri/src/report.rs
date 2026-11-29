@@ -149,7 +149,7 @@ pub struct SendLog {
 
 /// Meldung abschicken → { issue?: Nummer }
 #[tauri::command]
-pub async fn report_send(app: AppHandle, kind: String, title: String, description: String, system: Vec<(String, String)>, logs: Vec<SendLog>) -> Result<Value, String> {
+pub async fn report_send(app: AppHandle, kind: String, title: String, description: String, system: Vec<(String, String)>, logs: Vec<SendLog>, extra: Option<Value>) -> Result<Value, String> {
     let token = crate::account::session_token().ok_or("Bitte melde dich mit deinem Anvil-Studio-Konto an.")?;
     let sys: serde_json::Map<String, Value> = system.into_iter().map(|(k, v)| (k, Value::String(anonymize(&v)))).collect();
     let logs: Vec<Value> = logs.into_iter().map(|l| json!({ "name": l.name, "text": anonymize(&l.text) })).collect();
@@ -157,7 +157,23 @@ pub async fn report_send(app: AppHandle, kind: String, title: String, descriptio
     let r = http_client()?
         .post(url)
         .bearer_auth(token)
-        .json(&json!({ "kind": kind, "title": title, "description": anonymize(&description), "system": sys, "logs": logs }))
+        .json(&{
+            let st = crate::settings::load(&app);
+            let ex = extra.unwrap_or(Value::Null);
+            let shot = ex["screenshot"].as_str().filter(|s| s.starts_with("data:image/") && s.len() < 3_000_000).unwrap_or("");
+            json!({
+                "kind": kind,
+                "title": title,
+                "description": anonymize(&description),
+                "system": sys,
+                "logs": logs,
+                "area": ex["area"].as_str().unwrap_or("").chars().take(120).collect::<String>(),
+                "feedbackType": ex["feedbackType"].as_str().unwrap_or(""),
+                "version": app.package_info().version.to_string(),
+                "channel": st.update_channel,
+                "screenshot": shot,
+            })
+        })
         .timeout(std::time::Duration::from_secs(40))
         .send()
         .await

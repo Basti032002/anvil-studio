@@ -90,11 +90,24 @@ pub struct RemoteConfig {
     pub url: String,
     /// Funktionen, die überall mit „Beta“ gekennzeichnet werden
     pub beta: Vec<String>,
+    /// Standard-Kanal für neue Installationen ("" = nicht festgelegt, "stable", "beta")
+    pub default_channel: String,
+    /// In welchen Kanälen der Feedback-Knopf erscheint
+    pub feedback_channels: Vec<String>,
+    /// Standard für Absturzberichte: "ask" | "always" | "off"
+    pub crash_reports: String,
 }
 
 impl Default for RemoteConfig {
     fn default() -> Self {
-        Self { enabled: false, url: crate::settings::DEFAULT_WORKSHOP.into(), beta: Vec::new() }
+        Self {
+            enabled: false,
+            url: crate::settings::DEFAULT_WORKSHOP.into(),
+            beta: Vec::new(),
+            default_channel: String::new(),
+            feedback_channels: vec!["beta".into(), "dev".into()],
+            crash_reports: "ask".into(),
+        }
     }
 }
 
@@ -138,7 +151,7 @@ async fn fetch_remote() -> Result<RemoteConfig, String> {
 
 /// Neue zentrale Einstellung anwenden und alle Fenster informieren
 pub fn apply_remote(app: &AppHandle, c: &RemoteConfig) {
-    if let Ok(true) = crate::settings::set_workshop(app, &c.url, c.enabled, &clean_beta(&c.beta)) {
+    if let Ok(true) = crate::settings::set_remote(app, c) {
         reset_session();
         let _ = app.emit("workshop-config", c.clone());
     }
@@ -159,7 +172,7 @@ pub fn start_remote_poll(app: AppHandle) {
 #[tauri::command]
 pub fn ws_remote_config(app: AppHandle) -> RemoteConfig {
     let s = crate::settings::load(&app);
-    RemoteConfig { enabled: s.workshop_enabled, url: s.workshop_url, beta: s.beta_features }
+    RemoteConfig { enabled: s.workshop_enabled, url: s.workshop_url, beta: s.beta_features, default_channel: s.central_channel, feedback_channels: s.feedback_channels, crash_reports: s.central_crash }
 }
 
 /// Prüft, ob unter der Adresse ein Workshop-Server antwortet
@@ -654,6 +667,23 @@ pub async fn ws_admin_docs_tip(app: AppHandle, anchor: String, tip: Option<Value
             call(&app, reqwest::Method::DELETE, &format!("/api/admin/docs/tips?anchor={q}"), None, true).await
         }
     }
+}
+
+/// Meldungen (Problem melden, Abstürze, Feedback) für den Entwicklerbereich
+#[tauri::command]
+pub async fn ws_admin_app_reports(app: AppHandle, status: String, group: bool) -> Result<Value, String> {
+    let st = if matches!(status.as_str(), "open" | "progress" | "done") { status } else { String::new() };
+    call(&app, reqwest::Method::GET, &format!("/api/admin/reports?status={st}&group={}", if group { 1 } else { 0 }), None, true).await
+}
+
+#[tauri::command]
+pub async fn ws_admin_app_report(app: AppHandle, id: u64) -> Result<Value, String> {
+    call(&app, reqwest::Method::GET, &format!("/api/admin/reports/{id}"), None, true).await
+}
+
+#[tauri::command]
+pub async fn ws_admin_app_report_status(app: AppHandle, id: u64, status: String, all: bool) -> Result<Value, String> {
+    call(&app, reqwest::Method::PUT, &format!("/api/admin/reports/{id}"), Some(serde_json::json!({ "status": status, "all": all })), true).await
 }
 
 /// Bild für die Dokumentation hochladen (Base64) – Antwort { url: "/docs-img/…" }

@@ -1,4 +1,5 @@
 import DocsAdmin from "../docs/DocsAdmin";
+import ReportsAdmin from "./ReportsAdmin";
 import { t } from "../i18n";
 import { ALL_FEATURES, FEATURE_GROUPS } from "../features";
 import { confirmDialog } from "../components/Overlay";
@@ -175,7 +176,7 @@ export function GitHubLogin({ compact }: { compact?: boolean }) {
 
 // ---- Dashboard ------------------------------------------------------------------
 
-type Tab = "overview" | "publish" | "releases" | "testers" | "builds" | "features" | "workshop" | "docs";
+type Tab = "overview" | "publish" | "releases" | "testers" | "builds" | "features" | "workshop" | "docs" | "reports";
 
 function Dashboard({ account }: { account: AccountInfo }) {
   const user = account.user;
@@ -216,6 +217,7 @@ function Dashboard({ account }: { account: AccountInfo }) {
     { value: "features", label: t("Funktionen") },
     { value: "workshop", label: t("Workshop") },
     { value: "docs", label: t("Dokumentation") },
+    { value: "reports", label: t("Meldungen") },
   ];
   return (
     <div className="adm-shell">
@@ -232,10 +234,15 @@ function Dashboard({ account }: { account: AccountInfo }) {
       </AdminTabs>
       {tab === "docs" ? (
         <DocsAdmin />
+      ) : tab === "reports" ? (
+        <ReportsAdmin />
       ) : (
     <div className="page admin">
       {tab === "features" ? (
-        <BetaCard />
+        <>
+          <ReleaseCard />
+          <BetaCard />
+        </>
       ) : tab === "workshop" ? (
         <>
           <WorkshopServerCard />
@@ -274,11 +281,25 @@ function Dashboard({ account }: { account: AccountInfo }) {
 
 /** Reiter oben über die ganze Breite (wie im Entwurf) */
 function AdminTabs<T extends string>({ tabs, value, onChange, children }: { tabs: { value: T; label: string }[]; value: T; onChange: (v: T) => void; children?: React.ReactNode }) {
+  const ws = useWorkshop();
+  const [openReports, setOpenReports] = useState(0);
+  useEffect(() => {
+    if (!ws.me?.admin) return;
+    const f = () =>
+      wsApi
+        .adminAppReports("open", true)
+        .then((r) => setOpenReports(r.counts.status.open ?? 0))
+        .catch(() => {});
+    f();
+    const id = window.setInterval(f, 60000);
+    return () => window.clearInterval(id);
+  }, [ws.me?.admin, value]);
   return (
     <div className="adm-tabs" role="tablist">
       {tabs.map((x) => (
         <button key={x.value} role="tab" aria-selected={x.value === value} className={x.value === value ? "adm-tab active" : "adm-tab"} onClick={() => onChange(x.value)}>
           {x.label}
+          {x.value === "reports" && openReports > 0 && <span className="adm-badge">{openReports}</span>}
         </button>
       ))}
       <span className="grow" />
@@ -870,24 +891,118 @@ function BuildsTab({ runs, onChanged }: { runs: RunRow[]; onChanged: () => void 
 
 /** Nur Workshop-Admin: Workshop verwalten und Dokumentation pflegen */
 function WorkshopOnlyAdmin() {
-  const [tab, setTab] = useState<"workshop" | "docs">("workshop");
+  const [tab, setTab] = useState<"workshop" | "docs" | "reports">("workshop");
   return (
     <div className="adm-shell">
       <AdminTabs
         tabs={[
           { value: "workshop" as const, label: t("Workshop") },
           { value: "docs" as const, label: t("Dokumentation") },
+          { value: "reports" as const, label: t("Meldungen") },
         ]}
         value={tab}
         onChange={setTab}
       />
       {tab === "docs" ? (
         <DocsAdmin />
+      ) : tab === "reports" ? (
+        <ReportsAdmin />
       ) : (
         <div className="page admin">
           <WorkshopAdmin />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Release-Einstellungen für alle Installationen (Datei workshop.json im Zweig „config“) */
+function ReleaseCard() {
+  const [cfg, setCfg] = useState<{ defaultChannel: string; feedbackChannels: string[]; crashReports: string } | null>(null);
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    adminApi
+      .workshopConfig()
+      .then((c) => {
+        const v = { defaultChannel: c.defaultChannel ?? "", feedbackChannels: c.feedbackChannels ?? ["beta", "dev"], crashReports: c.crashReports || "ask" };
+        setCfg(v);
+        setSaved(JSON.stringify(v));
+      })
+      .catch((e) => toast(String(e), "error"));
+  }, []);
+  if (!cfg) return <div className="skeleton" style={{ height: 160 }} />;
+  const dirty = JSON.stringify(cfg) !== saved;
+  const toggleFb = (c: string) => setCfg({ ...cfg, feedbackChannels: cfg.feedbackChannels.includes(c) ? cfg.feedbackChannels.filter((x) => x !== c) : [...cfg.feedbackChannels, c] });
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await adminApi.setReleaseConfig(cfg.defaultChannel, cfg.feedbackChannels, cfg.crashReports);
+      const v = { defaultChannel: r.defaultChannel, feedbackChannels: r.feedbackChannels, crashReports: r.crashReports };
+      setCfg(v);
+      setSaved(JSON.stringify(v));
+      toast(t("Gespeichert – alle Installationen übernehmen es innerhalb einer Minute."), "success");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card release-card">
+      <div className="panel-title-lg">{t("Release & Tester")}</div>
+      <div className="setting-list">
+        <div className="setting-row">
+          <div className="grow">
+            <div className="setting-title">{t("Update-Kanal für neue Installationen")}</div>
+            <div className="muted small">{t("Welchen Kanal bekommen Nutzer, die Anvil Studio neu installieren oder noch nie selbst einen Kanal gewählt haben? Wer selbst wählt, behält seine Wahl. Dev bleibt Dev.")}</div>
+          </div>
+          <Segmented
+            label={t("Update-Kanal für neue Installationen")}
+            value={cfg.defaultChannel || "stable"}
+            onChange={(v) => setCfg({ ...cfg, defaultChannel: v })}
+            options={[
+              { value: "stable", label: t("Stabil") },
+              { value: "beta", label: t("Beta") },
+            ]}
+          />
+        </div>
+        <div className="setting-row">
+          <div className="grow">
+            <div className="setting-title">{t("Feedback-Knopf")}</div>
+            <div className="muted small">{t("Ein „Feedback“-Knopf in jedem Bereich – nur für Nutzer in diesen Kanälen.")}</div>
+          </div>
+          <div className="row gap-6">
+            {(["beta", "dev", "stable"] as const).map((c) => (
+              <button key={c} className={cfg.feedbackChannels.includes(c) ? "fb-chip on" : "fb-chip"} onClick={() => toggleFb(c)}>
+                {cfg.feedbackChannels.includes(c) && <CheckIcon size={11} />} {c === "beta" ? t("Beta") : c === "dev" ? t("Dev") : t("Stabil")}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="setting-row">
+          <div className="grow">
+            <div className="setting-title">{t("Absturzberichte")}</div>
+            <div className="muted small">{t("Standard für alle, die es nicht selbst eingestellt haben. Abstürze erscheinen unter „Meldungen“.")}</div>
+          </div>
+          <Segmented
+            label={t("Absturzberichte")}
+            value={cfg.crashReports as "ask" | "always" | "off"}
+            onChange={(v) => setCfg({ ...cfg, crashReports: v })}
+            options={[
+              { value: "ask", label: t("Nachfragen") },
+              { value: "always", label: t("Immer automatisch") },
+              { value: "off", label: t("Aus") },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="row">
+        <span className="grow" />
+        <button className="btn primary" disabled={!dirty || busy} onClick={save}>
+          {busy ? t("Speichert …") : t("Speichern")}
+        </button>
+      </div>
     </div>
   );
 }

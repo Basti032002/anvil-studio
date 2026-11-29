@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { AlertIcon, CloseIcon } from "../icons";
 import { Collected, closeReport, ReportKind, reportApi, useReportRequest } from "../report";
-import { toast } from "../state";
+import { toast, updateSettings } from "../state";
 import { logText } from "../store";
 
 const TITLES: Record<ReportKind, string> = {
@@ -11,6 +11,7 @@ const TITLES: Record<ReportKind, string> = {
   app_crash: t("Anvil Studio ist abgestürzt"),
   mc_crash: t("Minecraft ist abgestürzt"),
   build: t("Bauen oder Starten ist fehlgeschlagen"),
+  feedback: t("Feedback"),
 };
 
 /** Formular „Problem melden“ – zeigt vor dem Senden genau, was mitgeschickt wird */
@@ -52,6 +53,38 @@ export default function ReportDialog() {
     closeReport();
   };
 
+  if (asking && req.kind === "app_crash")
+    return (
+      <div className="modal-backdrop">
+        <div className="dialog report-ask crash" role="dialog" aria-label={TITLES[req.kind]}>
+          <div className="row">
+            <span className="report-icon">
+              <AlertIcon size={18} />
+            </span>
+            <div className="grow">
+              <div className="panel-title-lg">{t("Anvil Studio wurde unerwartet beendet")}</div>
+            </div>
+          </div>
+          <div className="report-crash-actions">
+            <div className="muted small">{t("Darf Anvil Studio Absturzberichte künftig automatisch an das Team schicken? Mitgeschickt werden nur Fehlermeldung, Version und System – keine Projekte.")}</div>
+            <button className="btn primary" disabled={busy || !data} onClick={() => quickSend(true)} autoFocus>
+              {t("Immer automatisch senden")}
+            </button>
+            <button className="btn" disabled={busy || !data} onClick={() => quickSend(false)}>
+              {t("Nur diesmal senden")}
+            </button>
+            <button className="btn ghost" onClick={() => (updateSettings({ crashReports: "off" }), close())}>
+              {t("Nicht senden")}
+            </button>
+            <button className="btn ghost small" onClick={() => setAsking(false)}>
+              {t("Ansehen und selbst beschreiben …")}
+            </button>
+            <div className="muted small">{t("Änderbar in Einstellungen › Updates › Absturzberichte")}</div>
+          </div>
+        </div>
+      </div>
+    );
+
   if (asking)
     return (
       <div className="modal-backdrop">
@@ -77,6 +110,21 @@ export default function ReportDialog() {
         </div>
       </div>
     );
+
+  async function quickSend(always: boolean) {
+    if (!req || !data) return;
+    setBusy(true);
+    try {
+      if (always) await updateSettings({ crashReports: "always" });
+      await reportApi.send("app_crash", title.trim() || TITLES.app_crash, "", data.system, data.logs);
+      toast(t("Absturzbericht gesendet. Danke!"), "success");
+      closeReport();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send() {
     if (!req || !data) return;

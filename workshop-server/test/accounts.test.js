@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acc-"));
-Object.assign(process.env, { DATA_DIR: dir, NODE_ENV: "test" });
+Object.assign(process.env, { DATA_DIR: dir, NODE_ENV: "test", WORKSHOP_DEV_AUTH: "1", ADMIN_NAMES: "Admin" });
 delete process.env.SMTP_HOST;
 const { buildServer } = await import("../src/server.js");
 const app = buildServer();
@@ -68,6 +68,34 @@ test("Konto: registrieren, bestätigen, anmelden, Passwort zurücksetzen, lösch
   assert.equal(r.body.stored, true);
   r = await post("/api/report", { title: "ohne Konto" });
   assert.equal(r.status, 401);
+
+  // Feedback + gleiche Abstürze zusammenfassen
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  r = await post("/api/report", { kind: "feedback", feedbackType: "bug", title: "Pins springen", description: "Beim Zoomen", area: "Blueprint-Editor › Test", version: "0.6.0-beta.1", channel: "beta", screenshot: png }, t2);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  for (let i = 0; i < 2; i++) {
+    r = await post("/api/report", { kind: "app_crash", title: "", description: "", logs: [{ name: "crash", text: `thread main panicked at src/x.rs:${10 + i}: Error 0x1234abcd${i}` }], version: "0.6.0-beta.1", channel: "beta" }, t2);
+    assert.equal(r.status, 200);
+  }
+  const auth = await post("/api/auth", { minecraftToken: "dev:Admin" });
+  const at = auth.body.token;
+  const get = async (url, tok) => {
+    const x = await fetch(base + url, { headers: tok ? { authorization: `Bearer ${tok}` } : {} });
+    return { status: x.status, body: await x.json() };
+  };
+  assert.equal((await get("/api/admin/reports")).status, 401);
+  const list = (await get("/api/admin/reports?status=open", at)).body;
+  const crash = list.reports.find((x) => x.kind === "app_crash");
+  assert.equal(crash.count, 2, JSON.stringify(list.reports));
+  const fb = list.reports.find((x) => x.kind === "feedback");
+  assert.equal(fb.feedbackType, "bug");
+  assert.equal(fb.area, "Blueprint-Editor › Test");
+  const det = (await get(`/api/admin/reports/${fb.id}`, at)).body;
+  assert.equal(det.screenshot, png);
+  assert.equal(det.channel, "beta");
+  const put = await fetch(`${base}/api/admin/reports/${crash.id}`, { method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${at}` }, body: JSON.stringify({ status: "done" }) });
+  assert.equal((await put.json()).changed, 2);
+  assert.equal((await get("/api/admin/reports?status=open", at)).body.reports.some((x) => x.kind === "app_crash"), false);
 
   r = await post("/api/account/delete", { password: "falsch" }, t2);
   assert.equal(r.status, 401);

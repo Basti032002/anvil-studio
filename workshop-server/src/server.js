@@ -41,7 +41,7 @@ export function buildServer() {
   const fail = (code, msg) => Object.assign(new Error(msg), { statusCode: code });
 
   // ---- Anvil-Studio-Konten (E-Mail + Passwort) ----
-  registerAccountRoutes(app, db, fail);
+  const accountsApi = registerAccountRoutes(app, db, fail);
 
   // ---- Anmeldung ----
   const isAdmin = (u) => !!u && (ADMINS.includes(u.uuid) || ADMIN_NAMES.includes(u.name.toLowerCase()));
@@ -826,6 +826,88 @@ export function buildServer() {
     if (!fs.existsSync(file)) throw fail(404, "Nicht gefunden.");
     reply.type(IMG_TYPES[name.split(".").pop()]).header("cache-control", "public, max-age=31536000, immutable").header("x-content-type-options", "nosniff");
     return reply.send(fs.createReadStream(file));
+  });
+
+  // ---- Meldungen (Problem melden, Abstürze, Feedback) für den Entwicklerbereich ----
+  const R_STATUS = ["open", "progress", "done"];
+  app.get("/api/admin/reports", async (req) => {
+    requireAdmin(req);
+    const status = R_STATUS.includes(req.query?.status) ? req.query.status : "";
+    const group = req.query?.group !== "0";
+    const where = status ? "WHERE status = ?" : "";
+    const args = status ? [status] : [];
+    const rows = db
+      .prepare(`SELECT id, kind, title, area, feedback_type AS feedbackType, version, channel, status, fingerprint, reporter, issue_number AS issue, created_at AS createdAt FROM reports_app ${where} ORDER BY created_at DESC LIMIT 2000`)
+      .all(...args);
+    let list = rows;
+    if (group) {
+      const seen = new Map();
+      list = [];
+      for (const r of rows) {
+        const key = r.fingerprint || "id:" + r.id;
+        const g = seen.get(key);
+        if (g) {
+          g.count++;
+          if (!g.reporters.includes(r.reporter)) g.reporters.push(r.reporter);
+          continue;
+        }
+        const e = { ...r, count: 1, reporters: [r.reporter] };
+        seen.set(key, e);
+        list.push(e);
+      }
+    } else list = rows.map((r) => ({ ...r, count: 1, reporters: [r.reporter] }));
+    const count = (col) => Object.fromEntries(db.prepare(`SELECT ${col} AS k, COUNT(*) AS n FROM reports_app ${where} GROUP BY ${col}`).all(...args).map((x) => [x.k, x.n]));
+    const statuses = Object.fromEntries(db.prepare("SELECT status AS k, COUNT(*) AS n FROM reports_app GROUP BY status").all().map((x) => [x.k, x.n]));
+    return { reports: list.slice(0, 500), counts: { status: statuses, kind: count("kind"), area: count("area"), channel: count("channel") }, kinds: accountsApi.KINDS, feedback: accountsApi.FB };
+  });
+  app.get("/api/admin/reports/:id", async (req) => {
+    requireAdmin(req);
+    const r = db.prepare("SELECT * FROM reports_app WHERE id = ?").get(Number(req.params.id));
+    if (!r) throw fail(404, "Meldung nicht gefunden.");
+    const same = r.fingerprint ? db.prepare("SELECT id, reporter, version, created_at AS createdAt FROM reports_app WHERE fingerprint = ? ORDER BY created_at DESC LIMIT 50").all(r.fingerprint) : [];
+    let system = {};
+    let logs = [];
+    try {
+      system = JSON.parse(r.system || "{}");
+      logs = JSON.parse(r.logs || "[]");
+    } catch {
+      /* alte Meldung */
+    }
+    return {
+      id: r.id,
+      kind: r.kind,
+      title: r.title,
+      area: r.area,
+      feedbackType: r.feedback_type,
+      version: r.version,
+      channel: r.channel,
+      status: r.status,
+      reporter: r.reporter,
+      issue: r.issue_number,
+      issueUrl: r.issue_number && process.env.GITHUB_ISSUES_REPO ? `https://github.com/${process.env.GITHUB_ISSUES_REPO}/issues/${r.issue_number}` : "",
+      createdAt: r.created_at,
+      description: r.description,
+      system,
+      logs,
+      screenshot: r.screenshot,
+      body: r.description || logs.length ? "" : r.body,
+      same,
+    };
+  });
+  app.put("/api/admin/reports/:id", async (req) => {
+    requireAdmin(req);
+    const st = String(req.body?.status || "");
+    if (!R_STATUS.includes(st)) throw fail(400, "Unbekannter Status.");
+    const r = db.prepare("SELECT fingerprint FROM reports_app WHERE id = ?").get(Number(req.params.id));
+    if (!r) throw fail(404, "Meldung nicht gefunden.");
+    // Gleiche Meldungen gemeinsam umstellen
+    const n = r.fingerprint && req.body?.all !== false ? db.prepare("UPDATE reports_app SET status = ? WHERE fingerprint = ?").run(st, r.fingerprint).changes : db.prepare("UPDATE reports_app SET status = ? WHERE id = ?").run(st, Number(req.params.id)).changes;
+    return { ok: true, changed: n };
+  });
+  app.delete("/api/admin/reports/:id", async (req) => {
+    requireAdmin(req);
+    db.prepare("DELETE FROM reports_app WHERE id = ?").run(Number(req.params.id));
+    return { ok: true };
   });
 
   app.get("/api/health", async () => ({ ok: true, categories: CATEGORIES }));
