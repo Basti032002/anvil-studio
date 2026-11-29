@@ -124,6 +124,8 @@ export const wsApi = {
   adminAppReports: (status: string, group = true) => invoke<ReportList>("ws_admin_app_reports", { status, group }),
   adminAppReport: (id: number) => invoke<ReportDetail>("ws_admin_app_report", { id }),
   adminAppReportStatus: (id: number, status: ReportStatus, all = true) => invoke<{ changed: number }>("ws_admin_app_report_status", { id, status, all }),
+  adminAppReportDelete: (id: number, all = true) => invoke<{ deleted: number }>("ws_admin_app_report_delete", { id, all }),
+  adminAppReportsSync: () => invoke<{ github: boolean; synced: number; removed: number; closed: number }>("ws_admin_app_reports_sync"),
   adminDocsImage: (data: string) => invoke<unknown>("ws_admin_docs_image", { data }),
   adminDocsTip: (anchor: string, tip: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_tip", { anchor, tip }),
   play: (item: WsItem) => invoke<void>("play_mod", { req: { itemId: item.id, title: item.title, mcVersion: item.mcVersion, modVersion: item.modVersion || String(item.updatedAt) } }),

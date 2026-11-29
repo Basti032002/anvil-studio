@@ -171,6 +171,8 @@ pub fn run() {
             workshop::ws_admin_app_reports,
             workshop::ws_admin_app_report,
             workshop::ws_admin_app_report_status,
+            workshop::ws_admin_app_report_delete,
+            workshop::ws_admin_app_reports_sync,
             workshop::ws_rate,
             workshop::ws_comments,
             workshop::ws_comment_add,

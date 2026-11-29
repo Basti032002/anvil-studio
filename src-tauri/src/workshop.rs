@@ -682,6 +682,16 @@ pub async fn ws_admin_app_report(app: AppHandle, id: u64) -> Result<Value, Strin
 }
 
 #[tauri::command]
+pub async fn ws_admin_app_report_delete(app: AppHandle, id: u64, all: bool) -> Result<Value, String> {
+    call(&app, reqwest::Method::DELETE, &format!("/api/admin/reports/{id}?all={}", if all { 1 } else { 0 }), None, true).await
+}
+
+#[tauri::command]
+pub async fn ws_admin_app_reports_sync(app: AppHandle) -> Result<Value, String> {
+    call(&app, reqwest::Method::POST, "/api/admin/reports/sync", Some(serde_json::json!({})), true).await
+}
+
+#[tauri::command]
 pub async fn ws_admin_app_report_status(app: AppHandle, id: u64, status: String, all: bool) -> Result<Value, String> {
     call(&app, reqwest::Method::PUT, &format!("/api/admin/reports/{id}"), Some(serde_json::json!({ "status": status, "all": all })), true).await
 }

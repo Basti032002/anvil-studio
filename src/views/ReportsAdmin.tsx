@@ -2,7 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { t } from "../i18n";
-import { CheckIcon, RefreshIcon, SearchIcon } from "../icons";
+import { CheckIcon, RefreshIcon, SearchIcon, TrashIcon } from "../icons";
+import { confirmDialog } from "../components/Overlay";
 import { toast } from "../state";
 import { type ReportDetail, type ReportList, type ReportStatus, useWorkshop, wsApi } from "../workshop";
 
@@ -42,6 +43,20 @@ export default function ReportsAdmin() {
       .finally(() => setLoading(false));
   };
   useEffect(load, [status, group]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Beim Öffnen mit GitHub abgleichen: gelöschte Issues verschwinden, geschlossene werden „Erledigt“
+  const sync = (manual = false) =>
+    wsApi
+      .adminAppReportsSync()
+      .then((r) => {
+        if (r.removed || r.closed) {
+          toast(t("Mit GitHub abgeglichen: {r} entfernt, {c} erledigt.", { r: r.removed, c: r.closed }), "info");
+          load();
+        } else if (manual) toast(r.github ? t("Mit GitHub abgeglichen – alles aktuell.") : t("GitHub ist auf dem Server nicht eingerichtet (GITHUB_ISSUES_REPO / Token)."), "info");
+      })
+      .catch((e) => manual && toast(String(e), "error"));
+  useEffect(() => {
+    sync();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setDetail(null);
     setOpenLog(null);
@@ -117,7 +132,7 @@ export default function ReportsAdmin() {
           <button className={group ? "fb-chip on" : "fb-chip"} onClick={() => setGroup((g) => !g)}>
             {group && <CheckIcon size={11} />} {t("Gleiche zusammenfassen")}
           </button>
-          <button className="icon-btn" onClick={load} disabled={loading} aria-label={t("Aktualisieren")} data-tip={t("Aktualisieren")}>
+          <button className="icon-btn" onClick={() => (load(), sync(true))} disabled={loading} aria-label={t("Aktualisieren")} data-tip={t("Aktualisieren und mit GitHub abgleichen")}>
             <span className={loading ? "spin-icon" : ""}>
               <RefreshIcon size={14} />
             </span>
@@ -233,6 +248,22 @@ export default function ReportsAdmin() {
                   {t("Wieder öffnen")}
                 </button>
               )}
+              <button
+                className="btn small ghost danger"
+                onClick={async () => {
+                  const n = detail.same.length;
+                  if (!(await confirmDialog(t("Meldung löschen?"), n > 1 && group ? t("Alle {n} gleichen Meldungen werden gelöscht.", { n }) : t("Die Meldung wird endgültig gelöscht."), t("Löschen"), t("Abbrechen"), true))) return;
+                  wsApi
+                    .adminAppReportDelete(detail.id, group)
+                    .then(() => {
+                      setSel(null);
+                      load();
+                    })
+                    .catch((e) => toast(String(e), "error"));
+                }}
+              >
+                <TrashIcon size={12} /> {t("Löschen")}
+              </button>
               {detail.issueUrl && (
                 <button className="btn small ghost" onClick={() => invoke("open_url", { url: detail.issueUrl }).catch((e) => toast(String(e), "error"))}>
                   {t("Issue öffnen")}

@@ -906,9 +906,47 @@ export function buildServer() {
   });
   app.delete("/api/admin/reports/:id", async (req) => {
     requireAdmin(req);
-    db.prepare("DELETE FROM reports_app WHERE id = ?").run(Number(req.params.id));
-    return { ok: true };
+    const id = Number(req.params.id);
+    const r = db.prepare("SELECT fingerprint FROM reports_app WHERE id = ?").get(id);
+    if (!r) return { ok: true, deleted: 0 };
+    const n = r.fingerprint && req.query?.all === "1" ? db.prepare("DELETE FROM reports_app WHERE fingerprint = ?").run(r.fingerprint).changes : db.prepare("DELETE FROM reports_app WHERE id = ?").run(id).changes;
+    return { ok: true, deleted: n };
   });
+
+  // Abgleich mit GitHub: gelöschte Issues → Meldung entfernen, geschlossene → „Erledigt“
+  let lastSync = 0;
+  const syncIssues = async (force = false) => {
+    const repo = process.env.GITHUB_ISSUES_REPO;
+    const token = process.env.GITHUB_ISSUES_TOKEN;
+    if (!repo || !token || (!force && Date.now() - lastSync < 60_000)) return { synced: 0, removed: 0, closed: 0 };
+    lastSync = Date.now();
+    const rows = db.prepare("SELECT DISTINCT issue_number AS n FROM reports_app WHERE issue_number > 0 ORDER BY issue_number DESC LIMIT 300").all();
+    const out = { synced: 0, removed: 0, closed: 0 };
+    for (const { n } of rows) {
+      const r = await fetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "anvil-workshop" },
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => null);
+      if (!r) continue;
+      out.synced++;
+      if (r.status === 404 || r.status === 410) {
+        out.removed += db.prepare("DELETE FROM reports_app WHERE issue_number = ?").run(n).changes;
+        continue;
+      }
+      if (!r.ok) continue;
+      const issue = await r.json().catch(() => null);
+      if (issue?.state === "closed") out.closed += db.prepare("UPDATE reports_app SET status = 'done' WHERE issue_number = ? AND status != 'done'").run(n).changes;
+    }
+    return out;
+  };
+  app.post("/api/admin/reports/sync", async (req) => {
+    requireAdmin(req);
+    return { ok: true, github: !!(process.env.GITHUB_ISSUES_REPO && process.env.GITHUB_ISSUES_TOKEN), ...(await syncIssues(true)) };
+  });
+  if (process.env.NODE_ENV !== "test") {
+    const t = setInterval(() => syncIssues().catch((e) => app.log.warn(e, "GitHub-Abgleich fehlgeschlagen")), 10 * 60_000);
+    t.unref?.();
+  }
 
   app.get("/api/health", async () => ({ ok: true, categories: CATEGORIES }));
 

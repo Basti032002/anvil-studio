@@ -96,6 +96,10 @@ test("Konto: registrieren, bestätigen, anmelden, Passwort zurücksetzen, lösch
   const put = await fetch(`${base}/api/admin/reports/${crash.id}`, { method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${at}` }, body: JSON.stringify({ status: "done" }) });
   assert.equal((await put.json()).changed, 2);
   assert.equal((await get("/api/admin/reports?status=open", at)).body.reports.some((x) => x.kind === "app_crash"), false);
+  const del = await fetch(`${base}/api/admin/reports/${crash.id}?all=1`, { method: "DELETE", headers: { authorization: `Bearer ${at}` } });
+  assert.equal((await del.json()).deleted, 2);
+  const sync = await fetch(`${base}/api/admin/reports/sync`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${at}` }, body: "{}" });
+  assert.equal((await sync.json()).github, false);
 
   r = await post("/api/account/delete", { password: "falsch" }, t2);
   assert.equal(r.status, 401);
