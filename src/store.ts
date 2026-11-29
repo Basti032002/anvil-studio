@@ -9,13 +9,14 @@ import { api, RunInfo, Task } from "./api";
 export type Level = "info" | "warn" | "error" | "system" | "success";
 export type Log = { id: number; line: string; level: Level; at: number };
 
-type ExitInfo = { task: string; success: boolean; at: number };
+type ExitInfo = { task: string; success: boolean; at: number; secs?: number };
 
 const MAX_LINES = 5000;
 let nextId = 1;
 let logs: Record<string, Log[]> = {};
 let running: Record<string, RunInfo> = {};
 let lastExit: Record<string, ExitInfo> = {};
+let lastBuild: Record<string, ExitInfo> = {};
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -84,9 +85,12 @@ export async function initStore() {
     (e) => {
       const { projectId, task, success } = e.payload;
       if (!success && !e.payload.stopped) offerCrashReport(projectId, task, e.payload.startedAt ?? 0);
-      const { [projectId]: _removed, ...rest } = running;
+      const { [projectId]: removed, ...rest } = running;
       running = rest;
-      lastExit = { ...lastExit, [projectId]: { task, success, at: Date.now() / 1000 } };
+      const now = Date.now() / 1000;
+      const secs = removed?.startedAt ? Math.max(0, Math.round(now - removed.startedAt)) : undefined;
+      lastExit = { ...lastExit, [projectId]: { task, success, at: now, secs } };
+      if (task === "build") lastBuild = { ...lastBuild, [projectId]: { task, success, at: now, secs } };
       pushLog(projectId, success ? t("Beendet") : t("Beendet mit Fehler (Code {v0})", { v0: e.payload.code ?? "?" }));
       notify();
     },
@@ -123,4 +127,8 @@ export function useAllRunning(): Record<string, RunInfo> {
 export function useLastExit(projectId: string): ExitInfo | undefined {
   useStoreVersion();
   return lastExit[projectId];
+}
+
+export function useLastBuild(projectId: string | undefined): ExitInfo | undefined {
+  return useSyncExternalStore(subscribe, () => (projectId ? lastBuild[projectId] : undefined));
 }

@@ -121,6 +121,7 @@ export const wsApi = {
   adminSettings: (settings?: WsSettings) => invoke<WsSettings>("ws_admin_settings", { settings: settings ?? null }),
   docsGet: () => invoke<{ pages: Record<string, unknown>[]; tips: Record<string, Record<string, unknown>> }>("ws_docs_get"),
   adminDocsPage: (id: string, page: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_page", { id, page }),
+  adminDocsImage: (data: string) => invoke<unknown>("ws_admin_docs_image", { data }),
   adminDocsTip: (anchor: string, tip: Record<string, unknown> | null) => invoke<unknown>("ws_admin_docs_tip", { anchor, tip }),
   play: (item: WsItem) => invoke<void>("play_mod", { req: { itemId: item.id, title: item.title, mcVersion: item.mcVersion, modVersion: item.modVersion || String(item.updatedAt) } }),
 };

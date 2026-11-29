@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { AnvilLogo, BlueprintIcon, CubeIcon, PlayIcon } from "../icons";
 import { getSettings, useAppVersion } from "../state";
 import { studioAccount } from "../studioAccount";
-import { TitleBar } from "./Chrome";
+import { PlainTitleBar } from "./Frame";
 
 type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 
@@ -84,7 +84,7 @@ export default function AuthGate({ offlineError }: { offlineError?: string }) {
 
   return (
     <div className="shell">
-      <TitleBar />
+      <PlainTitleBar />
       <div className="auth">
         <div className="auth-window">
         <div className="auth-side" aria-hidden="true">

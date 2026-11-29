@@ -41,5 +41,16 @@ test("docs", async () => {
   const e = (await req("GET", "/api/docs")).body;
   assert.equal(e.tips["block/Härte"], undefined);
   assert.equal(e.pages.length, 1);
+  // Bilder
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
+  assert.equal((await req("POST", "/api/admin/docs/images", max, { data: png })).status, 403);
+  assert.equal((await req("POST", "/api/admin/docs/images", admin, { data: Buffer.from("<svg>").toString("base64") })).status, 400);
+  const img = await req("POST", "/api/admin/docs/images", admin, { data: "data:image/png;base64," + png });
+  assert.equal(img.status, 200);
+  assert.match(img.body.url, /^\/docs-img\/[a-f0-9]{32}\.png$/);
+  const g = await fetch(base + img.body.url);
+  assert.equal(g.status, 200);
+  assert.equal(g.headers.get("content-type"), "image/png");
+  assert.equal((await fetch(base + "/docs-img/..%2Fx.png")).status, 404);
   await app.close();
 });

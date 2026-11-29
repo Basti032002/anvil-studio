@@ -45,6 +45,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             projects::list_projects,
+            projects::project_versions,
             projects::remove_project,
             projects::import_project,
             content::content_load,
@@ -165,6 +166,7 @@ pub fn run() {
             workshop::ws_docs_get,
             workshop::ws_admin_docs_page,
             workshop::ws_admin_docs_tip,
+            workshop::ws_admin_docs_image,
             workshop::ws_rate,
             workshop::ws_comments,
             workshop::ws_comment_add,

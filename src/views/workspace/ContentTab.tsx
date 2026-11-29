@@ -1,3 +1,4 @@
+import { setShell } from "../../shell";
 import { DocScope } from "../../docs/Help";
 import { getDraft, setDraft } from "./draft";
 import { BetaBadge, featureOfBlock, featureOfItem } from "../../features";
@@ -178,6 +179,7 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
     const on = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       if (id === "content") setView(null);
+      else if (id === "search") openView("search");
       else if (views.some((v) => v.id === id)) openView(id);
     };
     window.addEventListener("anvil:open-tab", on);
@@ -225,6 +227,8 @@ export default function ContentTab({ project, views = [] }: { project: Project; 
   }, [project.id, loadTextures]);
 
   const dirty = content ? JSON.stringify(content) !== saved : false;
+  useEffect(() => setShell({ dirty }), [dirty]);
+  useEffect(() => setShell({ treeOpen }), [treeOpen]);
   // Nach Rückgängig kann die Auswahl auf etwas zeigen, das es nicht mehr gibt
   useEffect(() => {
     if (!content) return;

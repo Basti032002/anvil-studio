@@ -182,3 +182,23 @@ pub fn import_project(app: AppHandle, path: String, setup_world: bool) -> Result
     add(&app, project.clone())?;
     Ok(project)
 }
+
+/// Versionen aus gradle.properties (für die Statusleiste)
+#[tauri::command]
+pub fn project_versions(app: AppHandle, project_id: String) -> Result<serde_json::Value, String> {
+    let list = load(&app)?;
+    let p = list.iter().find(|p| p.id == project_id).ok_or_else(|| crate::i18n::tr("Projekt nicht gefunden."))?;
+    let props = std::fs::read_to_string(std::path::Path::new(&p.path).join("gradle.properties")).unwrap_or_default();
+    let get = |k: &str| {
+        props
+            .lines()
+            .find_map(|l| {
+                let l = l.trim();
+                let (a, b) = l.split_once('=')?;
+                (a.trim() == k).then(|| b.trim().to_string())
+            })
+            .unwrap_or_default()
+    };
+    let mc = get("minecraft_version");
+    Ok(serde_json::json!({ "mc": if mc.is_empty() { p.mc_version.clone() } else { mc }, "neoforge": get("neo_version") }))
+}

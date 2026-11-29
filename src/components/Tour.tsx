@@ -83,7 +83,7 @@ function steps(): Step[] {
     {
       target: '[data-tour="activitybar"]',
       title: t("Die Leiste links"),
-      body: t("Hier wechselst du zwischen den großen Bereichen: deine Projekte, der Arbeitsbereich des geöffneten Projekts und unten die Einstellungen."),
+      body: t("Auf der Startseite findest du hier deine Projekte, den Workshop, Plugins, die Dokumentation und die Einstellungen. Sobald ein Projekt offen ist, zeigt die Leiste die Werkzeuge des Projekts."),
     },
     {
       nav: "projects",
@@ -122,9 +122,14 @@ function steps(): Step[] {
       waitFor: () => has(".ws-areas"),
     },
     {
-      target: ".undo-group",
+      target: '[data-tour="project-switch"]',
       title: t("Dein Arbeitsbereich"),
-      body: t("Geschafft – das ist dein Projekt! Oben siehst du, wo du gerade bist. Mit den Pfeilen machst du Änderungen rückgängig oder wiederholst sie, auch mit Strg Z und Strg Y."),
+      body: t("Geschafft – das ist dein Projekt! Oben links steht sein Name. Ein Klick darauf wechselt zu anderen Projekten, zum Workshop oder zurück zur Startseite. Rückgängig und Wiederholen gehen mit Strg Z und Strg Y."),
+    },
+    {
+      target: '[data-tour="activitybar"]',
+      title: t("Werkzeuge des Projekts"),
+      body: t("Links: Projekt-Baum, Dokumentation, Suchen & Ersetzen, Texturen, Mods, Plugins und Export. Unten öffnest du die Konsole, die Probleme und die Einstellungen."),
     },
     {
       target: ".menubar",
@@ -134,7 +139,7 @@ function steps(): Step[] {
     {
       target: '[data-tour="run"]',
       title: t("Im Spiel testen"),
-      body: t("Der grüne Knopf startet Minecraft mit deiner Mod. Links wählst du, wie: selbst spielen (Client), direkt in eine Testwelt oder als Server. Läuft das Spiel, lädst du Texturen, Namen und Rezepte ohne Neustart nach."),
+      body: t("Oben in der Titelleiste: Der grüne Knopf startet Minecraft mit deiner Mod. Links daneben wählst du, wie: selbst spielen (Client), direkt in eine Testwelt oder als Server. Läuft das Spiel, lädst du Texturen, Namen und Rezepte ohne Neustart nach, stoppst oder baust die Mod."),
     },
     {
       tab: "content",
@@ -191,9 +196,9 @@ function steps(): Step[] {
     },
     {
       tab: "console",
-      target: '[data-tour="tab-console"]',
+      target: '[data-tour="nav-console"]',
       title: t("Konsole"),
-      body: t("Unten siehst du, was beim Bauen, Starten und im Spiel passiert – Fehler und Warnungen gesammelt unter „Probleme“. Ein- und ausklappen mit diesem Knopf oder Strg J."),
+      body: t("Die Konsole zeigt, was beim Bauen, Starten und im Spiel passiert – Fehler und Warnungen gesammelt unter „Probleme“. Ein- und ausklappen mit diesem Knopf oder Strg J."),
     },
     {
       tab: "content",

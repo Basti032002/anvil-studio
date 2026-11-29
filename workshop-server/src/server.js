@@ -801,6 +801,33 @@ export function buildServer() {
     return { ok: true };
   });
 
+  // Bilder für die Dokumentation (PNG/JPG/GIF/WebP, max. 4 MB) – Name = Inhalt-Hash
+  const DOC_IMG = path.join(DATA_DIR, "docs-img");
+  const IMG_TYPES = { png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+  const sniff = (buf) =>
+    buf[0] === 0x89 && buf[1] === 0x50 ? "png" : buf[0] === 0xff && buf[1] === 0xd8 ? "jpg" : buf.slice(0, 3).toString() === "GIF" ? "gif" : buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP" ? "webp" : null;
+  app.post("/api/admin/docs/images", { bodyLimit: 6 * 1024 * 1024 }, async (req) => {
+    requireAdmin(req);
+    const data = typeof req.body?.data === "string" ? req.body.data.replace(/^data:[^,]*,/, "") : "";
+    const buf = Buffer.from(data, "base64");
+    if (!buf.length || buf.length > 4 * 1024 * 1024) throw fail(400, "Bild fehlt oder ist größer als 4 MB.");
+    const ext = sniff(buf);
+    if (!ext) throw fail(400, "Nur PNG, JPG, GIF oder WebP.");
+    const name = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 32) + "." + ext;
+    fs.mkdirSync(DOC_IMG, { recursive: true });
+    const file = path.join(DOC_IMG, name);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+    return { ok: true, url: "/docs-img/" + name };
+  });
+  app.get("/docs-img/:name", async (req, reply) => {
+    const name = String(req.params.name);
+    if (!/^[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(name)) throw fail(404, "Nicht gefunden.");
+    const file = path.join(DOC_IMG, name);
+    if (!fs.existsSync(file)) throw fail(404, "Nicht gefunden.");
+    reply.type(IMG_TYPES[name.split(".").pop()]).header("cache-control", "public, max-age=31536000, immutable").header("x-content-type-options", "nosniff");
+    return reply.send(fs.createReadStream(file));
+  });
+
   app.get("/api/health", async () => ({ ok: true, categories: CATEGORIES }));
 
   // Öffentliche Startseite für Browser-Besucher – der Workshop selbst läuft in der App

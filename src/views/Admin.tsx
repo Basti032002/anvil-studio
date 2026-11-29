@@ -207,48 +207,35 @@ function Dashboard({ account }: { account: AccountInfo }) {
     return () => clearInterval(t);
   }, [publishing, activeRun]);
 
+  const TABS: { value: Tab; label: string }[] = [
+    { value: "overview", label: t("Übersicht") },
+    { value: "publish", label: t("Veröffentlichen") },
+    { value: "releases", label: t("Releases") },
+    { value: "testers", label: t("Tester") },
+    { value: "builds", label: t("Builds") },
+    { value: "features", label: t("Funktionen") },
+    { value: "workshop", label: t("Workshop") },
+    { value: "docs", label: t("Dokumentation") },
+  ];
   return (
+    <div className="adm-shell">
+      <AdminTabs tabs={TABS} value={tab} onChange={setTab}>
+        <img className="avatar small" src={user.avatarUrl} alt="" data-tip={user.name ?? user.login} />
+        <button className="icon-btn" aria-label={t("Aktualisieren")} data-tip={t("Aktualisieren")} onClick={refresh} disabled={loading}>
+          <span className={loading ? "spin-icon" : ""}>
+            <RefreshIcon size={15} />
+          </span>
+        </button>
+        <button className="icon-btn" aria-label={t("Abmelden")} data-tip={t("Abmelden")} onClick={() => logout().then(() => toast(t("Abgemeldet."), "info"))}>
+          <LogoutIcon size={15} />
+        </button>
+      </AdminTabs>
+      {tab === "docs" ? (
+        <DocsAdmin />
+      ) : (
     <div className="page admin">
-      <header className="page-header">
-        <div className="row">
-          <img className="avatar" src={user.avatarUrl} alt="" />
-          <div>
-            <div className="eyebrow">{t("Entwicklerbereich")}</div>
-            <h1>{t("Hallo")}{" "}{user.name ?? user.login}</h1>
-          </div>
-        </div>
-        <div className="row">
-          <button className="icon-btn" aria-label={t("Aktualisieren")} data-tip={t("Aktualisieren")} onClick={refresh} disabled={loading}>
-            <span className={loading ? "spin-icon" : ""}>
-              <RefreshIcon size={16} />
-            </span>
-          </button>
-          <button className="btn ghost" onClick={() => logout().then(() => toast(t("Abgemeldet."), "info"))}>
-            <LogoutIcon size={14} />{" "}{t("Abmelden")}
-          </button>
-        </div>
-      </header>
-
-      <Segmented
-        label={t("Bereich")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "overview", label: t("Übersicht") },
-          { value: "publish", label: t("Veröffentlichen") },
-          { value: "releases", label: t("Releases") },
-          { value: "testers", label: t("Tester") },
-          { value: "builds", label: t("Builds") },
-          { value: "features", label: t("Funktionen") },
-          { value: "workshop", label: t("Workshop") },
-          { value: "docs", label: t("Dokumentation") },
-        ]}
-      />
-
       {tab === "features" ? (
         <BetaCard />
-      ) : tab === "docs" ? (
-        <DocsAdmin />
       ) : tab === "workshop" ? (
         <>
           <WorkshopServerCard />
@@ -279,6 +266,23 @@ function Dashboard({ account }: { account: AccountInfo }) {
           {tab === "builds" && <BuildsTab runs={data.runs} onChanged={refresh} />}
         </div>
       )}
+    </div>
+      )}
+    </div>
+  );
+}
+
+/** Reiter oben über die ganze Breite (wie im Entwurf) */
+function AdminTabs<T extends string>({ tabs, value, onChange, children }: { tabs: { value: T; label: string }[]; value: T; onChange: (v: T) => void; children?: React.ReactNode }) {
+  return (
+    <div className="adm-tabs" role="tablist">
+      {tabs.map((x) => (
+        <button key={x.value} role="tab" aria-selected={x.value === value} className={x.value === value ? "adm-tab active" : "adm-tab"} onClick={() => onChange(x.value)}>
+          {x.label}
+        </button>
+      ))}
+      <span className="grow" />
+      {children}
     </div>
   );
 }
@@ -868,23 +872,22 @@ function BuildsTab({ runs, onChanged }: { runs: RunRow[]; onChanged: () => void 
 function WorkshopOnlyAdmin() {
   const [tab, setTab] = useState<"workshop" | "docs">("workshop");
   return (
-    <div className="page admin">
-      <header className="page-header">
-        <div>
-          <div className="eyebrow">{t("Admin")}</div>
-          <h1>{tab === "docs" ? t("Dokumentation") : t("Workshop verwalten")}</h1>
-        </div>
-      </header>
-      <Segmented
-        label={t("Bereich")}
+    <div className="adm-shell">
+      <AdminTabs
+        tabs={[
+          { value: "workshop" as const, label: t("Workshop") },
+          { value: "docs" as const, label: t("Dokumentation") },
+        ]}
         value={tab}
         onChange={setTab}
-        options={[
-          { value: "workshop", label: t("Workshop") },
-          { value: "docs", label: t("Dokumentation") },
-        ]}
       />
-      {tab === "docs" ? <DocsAdmin /> : <WorkshopAdmin />}
+      {tab === "docs" ? (
+        <DocsAdmin />
+      ) : (
+        <div className="page admin">
+          <WorkshopAdmin />
+        </div>
+      )}
     </div>
   );
 }

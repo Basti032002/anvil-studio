@@ -99,6 +99,11 @@ export interface ConsoleProps {
 export default function ConsoleView(p: ConsoleProps) {
   const { project, logs, running, lastExit, crash, jars } = p;
   const [tab, setTab] = useState<Tab>("output");
+  useEffect(() => {
+    const on = (e: Event) => setTab((e as CustomEvent<Tab>).detail);
+    window.addEventListener("anvil:console-tab", on);
+    return () => window.removeEventListener("anvil:console-tab", on);
+  }, []);
   const [level, setLevel] = useState<LevelFilter>("all");
   const [q, setQ] = useState("");
   const [showTime, setShowTime] = useState(() => localStorage.getItem("anvil.console.time") !== "0");

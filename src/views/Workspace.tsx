@@ -1,6 +1,8 @@
+import { TipsBanner } from "../docs/Help";
+import { createPortal } from "react-dom";
+import { setShell } from "../shell";
 import LocalizationTab from "./workspace/LocalizationTab";
 import { BetaBadge } from "../features";
-import { UndoButtons } from "../components/UndoButtons";
 import VariablesTab from "./workspace/VariablesTab";
 import TagsTab from "./workspace/TagsTab";
 import TexturesTab from "./workspace/TexturesTab";
@@ -14,7 +16,7 @@ import ExportTab from "./workspace/ExportTab";
 import ConsoleView from "./workspace/ConsoleView";
 
 const CodeTab = lazy(() => import("./workspace/CodeTab"));
-import { RefreshIcon, UndoIcon, ChevronIcon, CodeIcon, GearIcon, DownloadIcon, FolderIcon, HammerIcon, PackageIcon, PlayIcon, StopIcon, TerminalIcon, TranslateIcon, VariableIcon, TagIcon, ImageIcon, PuzzleIcon } from "../icons";
+import { RefreshIcon, CodeIcon, GearIcon, DownloadIcon, HammerIcon, PackageIcon, PlayIcon, StopIcon, TerminalIcon, TranslateIcon, VariableIcon, TagIcon, ImageIcon, PuzzleIcon } from "../icons";
 import { toast, useSettings } from "../state";
 import { markNotRunning, markStarted, pushLog, useLastExit, useLogs, useRunning } from "../store";
 import { pluginEditors, runExportSteps, usePlugins } from "../plugins";
@@ -47,7 +49,7 @@ function save(key: string, value: string) {
 }
 
 
-export default function Workspace({ project, javaReady, autoRun, onBack, onChanged }: Props) {
+export default function Workspace({ project, javaReady, autoRun, onChanged }: Props) {
   const settings = useSettings();
   const logs = useLogs(project.id);
   const running = useRunning(project.id);
@@ -55,7 +57,9 @@ export default function Workspace({ project, javaReady, autoRun, onBack, onChang
   const [consoleOpen, setConsoleOpen] = useState<boolean>(() => !!autoRun || load(`anvil.console.${project.id}`, "0") === "1");
   const [consoleH, setConsoleH] = useState<number>(() => Math.max(140, Math.min(900, Number(load("anvil.consoleH", "260")) || 260)));
   const pluginList = usePlugins();
-  const [activeView, setActiveView] = useState("");
+  const [runSlot, setRunSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setRunSlot(document.getElementById("titlebar-run")), []);
+  const [activeView, setActiveView] = useState(() => load(`anvil.view.${project.id}`, ""));
   useEffect(() => {
     const on = (e: Event) => setActiveView((e as CustomEvent<string>).detail);
     window.addEventListener("anvil:view-changed", on);
@@ -214,13 +218,12 @@ export default function Workspace({ project, javaReady, autoRun, onBack, onChang
   }, [autoRun]);
 
   const problems = useMemo(() => logs.filter((l) => l.level === "error" || l.level === "warn"), [logs]);
+  useEffect(() => setShell({ problems: problems.length }), [problems.length]);
+  useEffect(() => setShell({ consoleOpen }), [consoleOpen]);
+  useEffect(() => setShell({ view: activeView }), [activeView]);
+  useEffect(() => () => setShell({ problems: 0, dirty: false, view: "", consoleOpen: false }), []);
 
-  const ide = settings?.defaultIde ?? "code";
-  const ideLabel = ide === "idea" ? t("IntelliJ") : t("VS Code");
-  const otherIde = ide === "idea" ? "code" : "idea";
   const busy = !!running;
-
-  const openIde = (target: "code" | "idea" | "folder") => api.openIn(project.id, target).catch((e) => toast(String(e), "error"));
 
   const views: WsView[] = [
     { id: "textures", group: "data", label: t("Texturen"), icon: <ImageIcon size={14} />, badge: <BetaBadge feature="textures" />, render: () => <TexturesTab project={project} /> },
@@ -264,23 +267,13 @@ export default function Workspace({ project, javaReady, autoRun, onBack, onChang
 
   return (
     <div className="workspace">
-      {/* Werkzeugleiste wie in einer IDE */}
-      <div className="toolbar">
-        <div className="crumbs">
-          <button className="crumb" onClick={onBack}>
-            {t("Projekte")}
-          </button>
-          <ChevronIcon size={12} />
-          <span className="crumb current">{project.name}</span>
-          <UndoButtons />
-        </div>
-
-        <div className="run-group" data-tour="run">
-          <label htmlFor="runcfg" className="sr-only">
-            {t("Startkonfiguration")}
-          </label>
-          <div className="select-wrap">
-            <TerminalIcon size={14} />
+      {runSlot &&
+        createPortal(
+          <div className="tb-run" data-tour="run">
+            <TerminalIcon size={13} />
+            <label htmlFor="runcfg" className="sr-only">
+              {t("Startkonfiguration")}
+            </label>
             <select id="runcfg" value={config} onChange={(e) => setConfig(e.target.value as RunConfig)} disabled={busy}>
               {RUN_CONFIGS.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -288,66 +281,30 @@ export default function Workspace({ project, javaReady, autoRun, onBack, onChang
                 </option>
               ))}
             </select>
-          </div>
-          {busy ? (
-            <button className="run-btn stop" onClick={() => api.stopTask(project.id).catch((e) => toast(String(e), "error"))} aria-label={t("Stoppen")} data-tip={t("Stoppen · Umschalt F5")}>
-              <StopIcon size={13} />
-            </button>
-          ) : (
-            <button className="run-btn" onClick={runSelected} aria-label={t("Starten")} data-tip={t("Starten · F5")}>
+            <span className="tb-run-sep" />
+            <button className="tb-run-btn play" onClick={runSelected} disabled={busy} aria-label={t("Starten")} data-tip={t("Starten · F5")}>
               <PlayIcon size={13} />
             </button>
-          )}
-          {running && (running.task === "runClient" || running.task === "runServer") && (
-            <>
-              <button
-                className="icon-btn"
-                onClick={() => contentApi.hotReload(project.id).then(() => toast(t("Im laufenden Spiel neu geladen."), "success")).catch((e) => toast(String(e), "error"))}
-                aria-label={t("Neu laden")}
-                data-tip={t("Texturen, Namen und Rezepte neu laden · ohne Neustart")}
-              >
-                <RefreshIcon size={16} />
-                <BetaBadge feature="hotreload" />
-              </button>
-              <button
-                className="icon-btn"
-                onClick={() => window.dispatchEvent(new CustomEvent("anvil:workspace", { detail: "restart" }))}
-                aria-label={t("Neu starten")}
-                data-tip={t("Spiel neu starten · Strg R")}
-              >
-                <UndoIcon size={16} />
-              </button>
-            </>
-          )}
-          <button className="icon-btn" disabled={busy} onClick={() => start("build")} aria-label={t("Bauen")} data-tip={t("Bauen · Strg B")}>
-            <HammerIcon size={16} />
-          </button>
-        </div>
-
-        <div className="row gap-6">
-          <button
-            data-tour="tab-console"
-            className={["btn small console-toggle", consoleOpen ? "active" : "", busy ? "running" : problems.length > 0 ? "problems" : ""].join(" ")}
-            onClick={() => setConsoleOpen((o) => !o)}
-            aria-pressed={consoleOpen}
-            data-tip={t("Konsole ein-/ausblenden · Strg J")}
-          >
-            <TerminalIcon size={14} /> {t("Konsole")}
-            {busy && <span className="pulse-dot" />}
-            {!busy && problems.length > 0 && <span className="count">{problems.length}</span>}
-          </button>
-          <button className="btn small" onClick={() => openIde(ide)}>
-            <CodeIcon size={14} />{" "}{t("In {ide} öffnen", { ide: ideLabel })}
-          </button>
-          <button className="icon-btn" onClick={() => openIde(otherIde)} aria-label={t("In {v0} öffnen", { v0: ide === "idea" ? "VS Code" : "IntelliJ" })} data-tip={ide === "idea" ? t("VS Code") : t("IntelliJ")}>
-            <CodeIcon size={16} />
-          </button>
-          <button className="icon-btn" onClick={() => openIde("folder")} aria-label={t("Ordner öffnen")} data-tip={t("Ordner öffnen")}>
-            <FolderIcon size={16} />
-          </button>
-        </div>
-        <div className={busy ? "run-progress active" : "run-progress"} />
-      </div>
+            <button
+              className="tb-run-btn"
+              disabled={!(running && (running.task === "runClient" || running.task === "runServer"))}
+              onClick={() => contentApi.hotReload(project.id).then(() => toast(t("Im laufenden Spiel neu geladen."), "success")).catch((e) => toast(String(e), "error"))}
+              aria-label={t("Neu laden")}
+              data-tip={t("Texturen, Namen und Rezepte neu laden · ohne Neustart")}
+            >
+              <RefreshIcon size={14} />
+            </button>
+            <button className="tb-run-btn stop" disabled={!busy} onClick={() => api.stopTask(project.id).catch((e) => toast(String(e), "error"))} aria-label={t("Stoppen")} data-tip={t("Stoppen · Umschalt F5")}>
+              <StopIcon size={12} />
+            </button>
+            <button className="tb-run-btn" disabled={busy} onClick={() => start("build")} aria-label={t("Bauen")} data-tip={t("Bauen · Strg B")}>
+              <HammerIcon size={14} />
+            </button>
+            {busy && <span className="tb-run-time mono">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}</span>}
+          </div>,
+          runSlot,
+        )}
+      <div className={busy ? "run-progress active" : "run-progress"} />
 
       <nav className="ws-areas" aria-label={t("Bereiche")}>
         {views.map((v) => (
@@ -364,6 +321,7 @@ export default function Workspace({ project, javaReady, autoRun, onBack, onChang
           </button>
         ))}
       </nav>
+      <TipsBanner />
       <div className="ws-view">
         <ContentTab project={project} views={views} />
       </div>

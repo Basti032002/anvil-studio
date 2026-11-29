@@ -5,7 +5,7 @@ import { PencilIcon } from "../icons";
 import { toast } from "../state";
 import { useWorkshop } from "../workshop";
 import { outline } from "./DocMarkdown";
-import { noteAnchor, openDocs, pagesForAnchor, saveTip, useDocs } from "./store";
+import { noteAnchor, openDocs, pagesForAnchor, saveTip, setEditMode, useDocs } from "./store";
 
 /** Bereich für Tipps: block, item, mob, dimension, new-project, … */
 const ScopeCtx = createContext<string>("");
@@ -124,6 +124,7 @@ export function HelpTip({ label, anchor: anchorProp }: { label?: string; anchor?
               onMouseEnter={() => window.clearTimeout(hideT.current)}
               onMouseLeave={() => setOpen(null)}
             >
+              <b className="help-pop-title">{label ?? t(anchor.split("/").slice(1).join("/") || anchor)}</b>
               {tip && <div className="help-pop-text">{tip.text}</div>}
               {target && targetPage && (
                 <button className="help-pop-link" onClick={() => (setOpen(null), openDocs(target.page, target.section))}>
@@ -219,6 +220,23 @@ function TipEditor({ anchor, pos, onClose }: { anchor: string; pos: Pos; onClose
           {t("Speichern")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Hinweisbalken, solange „Tipps bearbeiten“ aktiv ist */
+export function TipsBanner() {
+  const docs = useDocs();
+  const ws = useWorkshop();
+  if (!docs.editMode || !ws.me?.admin) return null;
+  return (
+    <div className="tips-banner">
+      <PencilIcon size={14} />
+      <b>{t("Tipps bearbeiten")}</b>
+      <span className="grow">{t("Klick auf den Stift neben einem Feld, um den Tipp zu ändern oder eine Doku-Seite zu verknüpfen.")}</span>
+      <button className="btn small" onClick={() => setEditMode(false)}>
+        {t("Fertig")}
+      </button>
     </div>
   );
 }

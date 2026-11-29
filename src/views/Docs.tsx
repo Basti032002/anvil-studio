@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocMarkdown, { headingId, outline } from "../docs/DocMarkdown";
-import { PageEditor } from "../docs/DocsAdmin";
+import { anchorLabel, PageEditor } from "../docs/DocsAdmin";
+import { readMinutes } from "../docs/format";
 import { setEditMode, useDocs } from "../docs/store";
 import { t } from "../i18n";
 import { BookIcon, PencilIcon, PlusIcon, SearchIcon } from "../icons";
@@ -8,18 +9,7 @@ import { useWorkshop } from "../workshop";
 
 export type DocTarget = { page?: string; section?: string; n: number };
 
-const SCOPE_LABEL: Record<string, string> = {
-  block: "Block",
-  item: "Item",
-  mob: "Kreatur",
-  dimension: "Dimension",
-  structure: "Struktur",
-  blueprint: "Blueprint",
-  gui: "Oberfläche",
-  modsettings: "Mod-Einstellungen",
-  "new-project": "Neues Projekt",
-  create: "Erstellen",
-};
+
 
 export default function Docs({ target }: { target: DocTarget | null }) {
   const docs = useDocs();
@@ -108,10 +98,14 @@ export default function Docs({ target }: { target: DocTarget | null }) {
         .sort((a, b) => Number(b.ti) - Number(a.ti))
     : [];
   const cats = [...new Set(visible.map((p) => p.category))];
-  const anchorLabel = (a: string) => {
-    const [sc, ...rest] = a.split("/");
-    return rest.length ? `${t(SCOPE_LABEL[sc] ?? sc)} › ${t(rest.join("/"))}` : t(a);
-  };
+  const see = page
+    ? [...new Set([...page.body.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim()))]
+        .filter((id) => id !== page.id)
+        .map((id) => visible.find((p) => p.id === id))
+        .filter((p): p is NonNullable<typeof p> => !!p)
+        .slice(0, 5)
+    : [];
+
 
   return (
     <div className="docs">
@@ -187,7 +181,6 @@ export default function Docs({ target }: { target: DocTarget | null }) {
                 </div>
                 <div className="docs-title-row">
                   <h1>{page.title}</h1>
-                  {page.status === "draft" && <span className="dadm-badge draft">{t("Entwurf")}</span>}
                   <span className="grow" />
                   {admin && (
                     <button className="btn ghost small" onClick={() => setEditing("edit")}>
@@ -195,13 +188,15 @@ export default function Docs({ target }: { target: DocTarget | null }) {
                     </button>
                   )}
                 </div>
+                <div className="docs-meta">
+                  <span className="docs-chip">{page.category}</span>
+                  {page.status === "draft" && <span className="dadm-badge draft">{t("Entwurf")}</span>}
+                  <span>
+                    · {t("{n} Min. Lesezeit", { n: readMinutes(page.body) })}
+                    {page.updatedBy ? ` · ${t("zuletzt geändert von {n} am {d}", { n: page.updatedBy, d: new Date((page.updatedAt ?? 0) * 1000).toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" }) })}` : ""}
+                  </span>
+                </div>
                 <DocMarkdown text={page.body} onLink={go} titleOf={titleOf} skipTitle />
-                {page.updatedBy && (
-                  <p className="docs-updated muted small">
-                    {t("Zuletzt geändert von {n}", { n: page.updatedBy })}
-                    {page.updatedAt ? ` · ${new Date(page.updatedAt * 1000).toLocaleDateString()}` : ""}
-                  </p>
-                )}
               </div>
             )}
           </article>
@@ -216,17 +211,26 @@ export default function Docs({ target }: { target: DocTarget | null }) {
                 ))}
               </>
             )}
+            {see.length > 0 && (
+              <>
+                <div className="docs-side-title">{t("Siehe auch")}</div>
+                {see.map((p) => (
+                  <button key={p.id} className="docs-see" onClick={() => go(p.id)}>
+                    <b>{p.title}</b>
+                    <span>{p.category}</span>
+                  </button>
+                ))}
+              </>
+            )}
             {page && page.links.length > 0 && (
               <>
                 <div className="docs-side-title">{t("Verknüpft mit")}</div>
-                <div className="docs-anchors">
-                  {page.links.map((a) => (
-                    <span key={a} className="docs-anchor">
-                      {anchorLabel(a)}
-                    </span>
-                  ))}
-                </div>
-                <p className="muted small">{t("An diesen Feldern führt das „?“ hierher.")}</p>
+                {page.links.map((a) => (
+                  <span key={a} className="docs-linked" data-tip={t("An diesem Feld führt das „?“ hierher.")}>
+                    <span className="docs-linked-ic">↗</span>
+                    {anchorLabel(a)}
+                  </span>
+                ))}
               </>
             )}
           </aside>

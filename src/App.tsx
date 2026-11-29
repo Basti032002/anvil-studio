@@ -2,7 +2,6 @@ import { Tooltips } from "./components/Tooltips";
 import { installUndoKeys } from "./undo";
 import { Tour } from "./components/Tour";
 import AuthGate from "./components/AuthGate";
-import McStartup from "./components/McStartup";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ReportDialog from "./components/ReportDialog";
 import { openReport, reportApi } from "./report";
@@ -17,7 +16,9 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { restoreSession, useAccount } from "./admin";
 import { api, importProject, JavaStatus, pickFolder, Project } from "./api";
-import { ActivityBar, NavKey, StatusBar, TitleBar, Toasts } from "./components/Chrome";
+import { NavKey, Toasts } from "./components/Chrome";
+import { HomeNav, ProjectBar, StatusBar, TitleBar } from "./components/Frame";
+import { pluginEditors } from "./plugins";
 import CommandPalette, { Command } from "./components/CommandPalette";
 import { WorkshopIcon, BookIcon, CubeIcon, GearIcon, GridIcon, HammerIcon, PlayIcon, PlusIcon, RefreshIcon, RocketIcon, ShieldIcon, AlertIcon, PuzzleIcon, StopIcon } from "./icons";
 import { checkForUpdate, toast, useSettings, useUpdate } from "./state";
@@ -29,6 +30,7 @@ import { MenuBar, type Menu } from "./components/MenuBar";
 import { undo, redo } from "./undo";
 import Workspace from "./views/Workspace";
 import Docs, { type DocTarget } from "./views/Docs";
+import { setDocsImageBase } from "./docs/format";
 import { setEditMode, useDocs, loadDocs } from "./docs/store";
 import Workshop from "./views/Workshop";
 import { refreshWorkshop, useWorkshop } from "./workshop";
@@ -80,6 +82,7 @@ function Studio() {
     setNavRaw(k);
   }, []);
   const ws = useWorkshop();
+  const studio = useStudioAccount();
   const docs = useDocs();
   const [docTarget, setDocTarget] = useState<DocTarget | null>(null);
   useEffect(() => {
@@ -105,6 +108,7 @@ function Studio() {
   const account = useAccount();
   const admin = account?.isAdmin ?? false;
   const settings = useSettings();
+  useEffect(() => setDocsImageBase(settings?.workshopUrl ?? ""), [settings?.workshopUrl]);
   // Workshop ausgeschaltet: nur Admins sehen ihn noch
   const workshopVisible = settings?.workshopEnabled !== false || admin || !!ws.me?.admin;
   // Die Tour (und andere) können zu einem Bereich wechseln
@@ -233,8 +237,12 @@ function Studio() {
   }
 
   const current = workspaceId ? projects.find((p) => p.id === workspaceId) : undefined;
-  const subtitle =
-    nav === "workspace" && current ? current.name : nav === "settings" ? t("Einstellungen") : nav === "admin" ? t("Entwicklerbereich") : nav === "workshop" ? t("Workshop") : nav === "docs" ? t("Dokumentation") : undefined;
+  const [projectMode, setProjectMode] = useState(false);
+  useEffect(() => {
+    if (nav === "workspace") setProjectMode(true);
+    else if (nav === "projects" || nav === "workshop" || nav === "new" || nav === "admin") setProjectMode(false);
+  }, [nav]);
+  const inProject = !!current && projectMode && (nav === "workspace" || nav === "docs" || nav === "settings");
 
   const commands: Command[] = useMemo(() => {
     const inWs = nav === "workspace" && !!current;
@@ -313,6 +321,7 @@ function Studio() {
         { label: t("Speichern"), shortcut: t("Strg S"), disabled: !inWs, run: () => wsEvent("anvil:save") },
         { label: t("Projektordner öffnen"), disabled: !current, run: () => current && api.openIn(current.id, "folder").catch((e) => toast(String(e), "error")) },
         { label: t("In VS Code öffnen"), disabled: !current, run: () => current && api.openIn(current.id, "code").catch((e) => toast(String(e), "error")) },
+        { label: t("In IntelliJ öffnen"), disabled: !current, run: () => current && api.openIn(current.id, "idea").catch((e) => toast(String(e), "error")) },
         "separator",
         { label: t("Projekt schließen"), disabled: !inWs, run: () => setNav("projects") },
         { label: t("Einstellungen"), shortcut: t("Strg ,"), run: () => setNav("settings") },
@@ -382,18 +391,22 @@ function Studio() {
   return (
     <div className="shell">
       <Tooltips />
-      <TitleBar subtitle={subtitle} onSearch={() => setPalette(true)} menu={<MenuBar menus={menus} />} />
-      <div className="shell-body">
-        <ActivityBar
-          active={nav}
-          hasWorkspace={!!current}
-          onNavigate={setNav}
-          settingsBadge={update.phase === "available"}
-          showAdmin={admin || !!ws.me?.admin}
-          showWorkshop={workshopVisible}
-        />
+      <TitleBar
+        onSearch={() => setPalette(true)}
+        menu={<MenuBar menus={menus} />}
+        inProject={inProject}
+        accountName={studio?.account?.name ?? ws.me?.name}
+        onAccount={() => setNav("settings")}
+        switcher={{ project: inProject ? current ?? null : null, projects, showAdmin: admin || !!ws.me?.admin, onOpen: (p) => openWorkspace(p.id), onNav: setNav }}
+      />
+      <div className={inProject ? "shell-body" : "shell-body home"}>
+        {inProject ? (
+          <ProjectBar nav={nav} onNav={setNav} onPlugins={() => openPluginManager()} hasPluginView={pluginEditors.length > 0} settingsBadge={update.phase === "available"} />
+        ) : (
+          <HomeNav nav={nav} onNav={setNav} showAdmin={admin || !!ws.me?.admin} onPlugins={() => openPluginManager()} accountName={studio?.account?.name ?? ws.me?.name} isAdmin={admin || !!ws.me?.admin} settingsBadge={update.phase === "available"} />
+        )}
         <main className="main">
-          <div className="view" key={(nav === "workspace" || nav === "docs") && current ? `ws-${current?.id}` : nav}>
+          <div className="view" key={inProject ? `ws-${current?.id}` : nav}>
             {nav === "docs" && <Docs target={docTarget} />}
             {nav === "workshop" && (
               <Workshop
@@ -436,8 +449,8 @@ function Studio() {
                 }}
               />
             )}
-            {(nav === "workspace" || nav === "docs") && current && (
-              <div className="ws-keep" style={nav === "docs" ? { display: "none" } : undefined}>
+            {inProject && current && (
+              <div className="ws-keep" style={nav !== "workspace" ? { display: "none" } : undefined}>
                 <Workspace project={current} javaReady={!!java?.installed} autoRun={autoRun} onBack={() => setNav("projects")} onChanged={reload} />
               </div>
             )}
@@ -451,11 +464,10 @@ function Studio() {
           </div>
         </main>
       </div>
-      <StatusBar java={java} javaProgress={javaProgress} onInstallJava={installJava} onOpenSettings={() => setNav("settings")} />
+      <StatusBar project={inProject ? current ?? null : null} java={java} javaProgress={javaProgress} onInstallJava={installJava} onOpenSettings={() => setNav("settings")} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
       <Toasts />
       <DialogHost />
-      <McStartup />
       <PluginManager />
       <PatchNotesDialog />
       <ContextMenuHost editLabels={EDIT_LABELS} />

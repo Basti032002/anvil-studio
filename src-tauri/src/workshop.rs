@@ -656,6 +656,15 @@ pub async fn ws_admin_docs_tip(app: AppHandle, anchor: String, tip: Option<Value
     }
 }
 
+/// Bild für die Dokumentation hochladen (Base64) – Antwort { url: "/docs-img/…" }
+#[tauri::command]
+pub async fn ws_admin_docs_image(app: AppHandle, data: String) -> Result<Value, String> {
+    if data.len() > 6 * 1024 * 1024 {
+        return Err(crate::i18n::tr("Bild ist größer als 4 MB."));
+    }
+    call(&app, reqwest::Method::POST, "/api/admin/docs/images", Some(serde_json::json!({ "data": data })), true).await
+}
+
 #[tauri::command]
 pub async fn ws_admin_settings(app: AppHandle, settings: Option<Value>) -> Result<Value, String> {
     match settings {
